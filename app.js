@@ -34,7 +34,7 @@ const ic = (n, st = '') => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true
 /* ---------- שמירת התקדמות: בדפדפן, ולמשתמש מחובר גם בענן ---------- */
 const KEY = 'travel-english-v1';
 const fresh = p => Object.assign({ level: 0, cards: {}, days: [], xp: 0, today: { d: '', n: 0 }, hideEn: false,
-  goalMin: 10, lessons: 0, lastLesson: '', badges: {}, bestStreak: 0, aiChats: 0, goalDays: 0, remindAt: '20:00' }, p || {});
+  goalMin: 10, trip: null, lessons: 0, lastLesson: '', badges: {}, bestStreak: 0, aiChats: 0, goalDays: 0, remindAt: '20:00' }, p || {});
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)) } catch (e) { S = null }
 S = fresh(S);
@@ -249,6 +249,8 @@ function route() {
   if (h === 'account') return renderAccount();
   if (h === 'lesson') return renderLesson();
   if (h === 'badges') return renderBadges();
+  if (h === 'trip') return renderTrip();
+  if (h === 'sos') return renderSOS();
   if (h === 'test') return renderTest();
   if (h === 'review') return renderReview();
   if (h === 'method') return renderMethod();
@@ -368,6 +370,7 @@ function renderHome() {
       <a class="btn" style="background:#fff;color:#121a2b;border-color:#fff" href="#review">${due ? 'להתחיל חזרה' : 'לחזרה יומית'}</a>
     </div>
   </section>
+  ${tripCard()}
   ${lessonCard()}
   ${S.level ? '' : `<div class="note sec" style="margin-top:16px"><b>מתחילים כאן:</b> מבחן מיון קצר (12 שאלות, כ-3 דקות) יתאים לכם את הביטויים והשיחות לרמה שלכם. <div class="row" style="margin-top:10px"><a class="btn acc" href="#test">למבחן המיון</a><span class="muted small">אפשר גם לדלג ולבחור תרחיש.</span></div></div>`}
   <section class="sec">
@@ -380,7 +383,7 @@ function renderHome() {
   </section>
   <section class="sec"><div class="row" style="justify-content:space-between"><h2>הישגים</h2><a class="back" href="#badges">כל ההישגים והיעד היומי</a></div>
     <div class="badges mini">${BADGES.map(b => badgeHtml(b)).join('')}</div></section>
-  <section class="sec note"><b>הסוד: 10 דקות ביום.</b> ביטוי שלם אחד שאומרים בקול שווה יותר מעשר מילים שקוראים. ${total ? `יש לכם ${total} ביטויים במערכת החזרה.` : 'הוסיפו ביטויים לחזרה מתוך כל תרחיש.'} <a href="#method" style="color:var(--blue)">איך השיטה עובדת</a> · <a href="#test" style="color:var(--blue)">מבחן מיון</a></section>`;
+  <section class="sec note"><b>הסוד: 10 דקות ביום.</b> ביטוי שלם אחד שאומרים בקול שווה יותר מעשר מילים שקוראים. ${total ? `יש לכם ${total} ביטויים במערכת החזרה.` : 'הוסיפו ביטויים לחזרה מתוך כל תרחיש.'} <a href="#method" style="color:var(--blue)">איך השיטה עובדת</a> · <a href="#test" style="color:var(--blue)">מבחן מיון</a> · <a href="#sos" style="color:var(--blue)">שלף חירום</a></section>`;
 }
 
 /* --- מבחן מיון --- */
@@ -622,10 +625,12 @@ function renderReview() {
 
 /* --- שיעור יומי --- */
 function nextUnit() {
-  const lvl = Math.max(1, S.level || 1);
-  for (const pass of [lvl, 3]) for (const sc of SC) {
+  const lvl = Math.max(1, S.level || 1), t = tripInfo();
+  const order = t && t.active ? t.focus.concat(SC.filter(x => !t.focus.includes(x))) : SC;
+  const size = t && t.active ? t.perDay : 3;
+  for (const pass of [lvl, 3]) for (const sc of order) {
     const c = sc.phrases.map((p, i) => ({ sc, p, i, id: sc.id + '.' + i })).filter(x => x.p[0] <= pass && !S.cards[x.id]);
-    if (c.length) return { sc, fresh: c.slice(0, 3) };
+    if (c.length) return { sc, fresh: c.slice(0, size) };
   }
   return { sc: null, fresh: [] };
 }
@@ -693,6 +698,106 @@ function renderLesson() {
     }
   }
   draw();
+}
+
+/* --- מצב לפני טיסה --- */
+const TRIP_TYPES = {
+  city: ['חופשה עירונית', ['sightseeing', 'shopping', 'directions', 'restaurant']],
+  nature: ['טבע וטיולים', ['activities', 'carrental', 'directions']],
+  family: ['משפחה עם ילדים', ['emergency', 'activities', 'restaurant', 'hotel']],
+  business: ['נסיעת עסקים', ['smalltalk', 'transport', 'connect', 'hotel']],
+  backpack: ['תרמילאות', ['smalltalk', 'transport', 'money', 'activities']]
+};
+const TRIP_BASE = ['airport', 'hotel', 'transport', 'restaurant', 'emergency', 'money', 'connect'];
+const SURVIVAL = [
+  ["I don't understand.", 'אני לא מבין.'],
+  ['Could you speak more slowly, please?', 'אפשר לדבר לאט יותר, בבקשה?'],
+  ['Could you write it down, please?', 'אפשר לכתוב את זה, בבקשה?'],
+  ["Sorry, my English isn't very good.", 'סליחה, האנגלית שלי לא כל כך טובה.'],
+  ['Does anyone here speak Hebrew?', 'מישהו פה מדבר עברית?']
+];
+const SOS_IDS = ['emergency.0', 'emergency.1', 'emergency.3', 'emergency.2', 'emergency.4', 'emergency.6', 'money.9', 'directions.7', 'emergency.5', 'hotel.0', 'transport.1', 'connect.2'];
+function parseDay(v) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+function tripInfo() {
+  const t = S.trip; if (!t || !t.date) return null;
+  const d = parseDay(t.date); if (!d) return null;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const daysLeft = Math.round((d - today) / 864e5);
+  const ids = []; (t.types || []).forEach(k => TRIP_TYPES[k] && TRIP_TYPES[k][1].forEach(x => ids.includes(x) || ids.push(x)));
+  TRIP_BASE.forEach(x => ids.includes(x) || ids.push(x));
+  const focus = ids.map(id => SC.find(x => x.id === id)).filter(Boolean);
+  const lvl = Math.max(1, S.level || 1);
+  const all = []; focus.forEach(sc => sc.phrases.forEach((p, i) => { if (p[0] <= lvl) all.push(sc.id + '.' + i); }));
+  const learned = all.filter(id => S.cards[id]).length, left = all.length - learned;
+  const perDay = Math.min(8, Math.max(3, Math.ceil(left / Math.max(1, daysLeft))));
+  return { t, daysLeft, focus, total: all.length, learned, left, perDay, active: daysLeft >= 0, onTrip: daysLeft <= 0 };
+}
+function tripCard() {
+  const i = tripInfo();
+  if (!i) return `<a class="dest" href="#trip" style="margin-top:16px;border-style:dashed"><span class="ico" style="background:var(--tag)">${ic('plane')}</span><span style="flex:1"><b>טסים בקרוב?</b><span class="muted small">ספרו לנו לאן ומתי, ונבנה לכם תוכנית תרגול עד הטיסה</span></span></a>`;
+  const pct = i.total ? Math.round(i.learned / i.total * 100) : 0;
+  return `<a class="dest" href="#trip" style="margin-top:16px;border-color:var(--tag)"><span class="ico" style="background:var(--tag)">${ic('plane')}</span><span style="flex:1"><b>${i.onTrip ? 'נסיעה טובה! אתם ב' + esc(i.t.dest) : 'עוד ' + (i.daysLeft === 1 ? 'יום אחד' : i.daysLeft + ' ימים') + ' ל' + esc(i.t.dest)}</b><span class="muted small">${i.onTrip ? 'שלף חירום ותרגול מהיר זמינים גם בלי אינטרנט' : 'מוכנות לטיסה: ' + pct + '% · ' + i.perDay + ' ביטויים חדשים ביום'}</span><div class="bar"><i style="width:${pct}%"></i></div></span></a>`;
+}
+function renderTrip() {
+  const i = tripInfo();
+  if (!i || cur.editTrip) return tripForm();
+  const pct = i.total ? Math.round(i.learned / i.total * 100) : 0;
+  view.innerHTML = `<a class="back" href="#home">${ic('back')} חזרה</a>
+    <section class="pass" style="margin-top:6px"><div class="main"><span class="muted small">הטיסה שלי</span>
+      <div class="route"><span><b>TLV</b><small>תל אביב</small></span><span class="line">${ic('plane')}</span><span><b style="font-size:clamp(26px,6vw,40px)">${esc(i.t.dest)}</b><small>${esc(i.t.date.split('-').reverse().join('.'))}</small></span></div>
+      <div class="fields"><div><span>${i.onTrip ? 'סטטוס' : 'ימים לטיסה'}</span><b>${i.onTrip ? 'בטיול' : i.daysLeft}</b></div><div><span>מוכנות</span><b>${pct}%</b></div><div><span>נשארו ללמוד</span><b>${i.left}</b></div><div><span>ביום</span><b>${i.perDay}</b></div></div></div>
+      <div class="stub"><div><span class="small">${i.onTrip ? 'במצב חירום' : 'השיעור של היום'}</span></div><a class="btn" style="background:#fff;color:#121a2b;border-color:#fff" href="${i.onTrip ? '#sos' : '#lesson'}">${i.onTrip ? 'שלף חירום' : 'להתחיל'}</a></div></section>
+    <section class="sec"><h2>התוכנית שלכם</h2><p class="muted" style="margin-top:0">${i.onTrip ? 'הנה מה שתרגלתם. ממשיכים לחזור כל יום כדי לשמור על זה טרי.' : `השיעור היומי מתמקד עכשיו בתרחישים האלה לפי הסדר: ${i.perDay} ביטויים חדשים ביום יספיקו כדי לסיים עד הטיסה.`}</p>
+      <div class="grid">${i.focus.map(sc => { const lvl = Math.max(1, S.level || 1), all = sc.phrases.filter(p => p[0] <= lvl).length, n = sc.phrases.filter((p, k) => p[0] <= lvl && S.cards[sc.id + '.' + k]).length;
+        return `<a class="dest" href="#s-${sc.id}"><span class="ico">${n >= all ? ic('check') : ic(sc.icon)}</span><span style="flex:1"><b>${sc.he}</b><span class="muted small">${n}/${all} ביטויים</span><div class="bar"><i style="width:${all ? n / all * 100 : 0}%"></i></div></span></a>`; }).join('')}</div></section>
+    <section class="sec qcard"><h2 style="margin:0 0 6px">טיפים ל${esc(i.t.dest)}</h2><div id="tips">${i.t.tips ? '' : `<p class="muted" style="margin-top:0">טיפים קצרים על שפה, נימוס, טיפים ומשפטים שימושיים ליעד שלכם.</p>`}</div>
+      ${i.t.tips ? '' : `<button class="btn acc" id="getTips">${ic('chat')} קבלו טיפים מה-AI</button>`}</section>
+    <section class="sec row"><a class="btn" href="#sos">שלף חירום</a><button class="btn" id="edit">עריכת הטיסה</button><button class="btn" id="end">${i.onTrip ? 'חזרתי מהטיול' : 'ביטול הטיסה'}</button></section>`;
+  if (i.t.tips) { const box = $('#tips'); box.style.whiteSpace = 'pre-wrap'; box.textContent = i.t.tips; }
+  const gt = $('#getTips');
+  if (gt) { if (!aiAvailable()) gt.hidden = true; gt.onclick = async () => {
+    gt.disabled = true; gt.textContent = 'מכין טיפים…';
+    try {
+      const raw = await askAI(`A Hebrew-speaking Israeli traveler is flying to ${i.t.dest} (${(i.t.types || []).map(k => TRIP_TYPES[k] && TRIP_TYPES[k][0]).join(', ') || 'vacation'}). Their English level: ${CEFR[Math.max(1, S.level || 1)]}. Write 5 short, practical tips IN HEBREW about using English there: which language locals speak and how widely English is understood, polite greetings, tipping norms, one or two local words worth knowing, and a useful English phrase for this destination. Number them 1-5, plain text, no markdown, max 130 words.`);
+      S.trip.tips = String(raw).trim(); save(); renderTrip();
+    } catch (e) { gt.disabled = false; gt.textContent = 'לא הצלחנו, נסו שוב'; }
+  }; }
+  $('#edit').onclick = () => { cur.editTrip = true; renderTrip(); };
+  $('#end').onclick = () => { S.trip = null; save(); location.hash = '#home'; };
+}
+function tripForm() {
+  const t = S.trip || {}, sel = new Set(t.types || []);
+  const min = new Date(); const pad = x => String(x).padStart(2, '0');
+  const minS = `${min.getFullYear()}-${pad(min.getMonth() + 1)}-${pad(min.getDate())}`;
+  view.innerHTML = `<a class="back" href="#home">${ic('back')} חזרה</a>
+    <div class="qcard auth" style="margin-top:6px"><span class="muted small">מצב לפני טיסה</span><h2 style="margin:6px 0 4px">לאן טסים?</h2>
+      <p class="muted" style="margin-top:0">נבנה לכם תוכנית תרגול שמתאימה ליעד, לסוג הטיול ולזמן שנשאר עד הטיסה.</p>
+      <form id="tf" novalidate>
+        <label>יעד<input name="dest" maxlength="40" placeholder="למשל: רומא, ניו יורק, תאילנד" value="${esc(t.dest || '')}" required></label>
+        <label>תאריך הטיסה<input name="date" type="date" min="${minS}" value="${esc(t.date || '')}" required></label>
+        <div><b style="font-size:15px">סוג הטיול</b> <span class="muted small">(אפשר לבחור כמה)</span>
+          <div class="row" style="margin-top:6px">${Object.entries(TRIP_TYPES).map(([k, v]) => `<button type="button" class="chip ${sel.has(k) ? 'on' : ''}" data-ty="${k}">${v[0]}</button>`).join('')}</div></div>
+        <p class="amsg" role="alert"></p>
+        <button class="btn pri" style="width:100%">בניית התוכנית</button>
+      </form></div>`;
+  view.querySelectorAll('[data-ty]').forEach(b => b.onclick = () => { const k = b.dataset.ty; sel.has(k) ? sel.delete(k) : sel.add(k); b.classList.toggle('on'); });
+  $('#tf').onsubmit = e => {
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(e.target)), dest = (d.dest || '').trim();
+    if (!dest || !parseDay(d.date)) { view.querySelector('.amsg').textContent = 'צריך למלא יעד ותאריך.'; return; }
+    const same = S.trip && S.trip.dest === dest;
+    S.trip = { dest, date: d.date, types: [...sel], tips: same ? S.trip.tips : '' };
+    save(); cur.editTrip = false; renderTrip(); scrollTo(0, 0);
+  };
+}
+function renderSOS() {
+  const items = SOS_IDS.map(phraseById).filter(Boolean).map(r => [r.p[1], r.p[2]]).concat(SURVIVAL);
+  view.innerHTML = `<a class="back" href="#home">${ic('back')} חזרה</a>
+    <h1 style="font-size:clamp(28px,5vw,40px);margin:6px 0 4px">שלף חירום</h1>
+    <p class="muted" style="margin-top:0">המשפטים הכי חשובים, בגדול. אפשר להשמיע אותם או פשוט להראות את המסך. עובד גם בלי אינטרנט.</p>
+    <div class="note" style="border-color:var(--bad)"><b>מספרי חירום:</b> <span dir="ltr">112</span> באירופה ובמדינות רבות נוספות, <span dir="ltr">911</span> בארה״ב ובקנדה. כדאי לבדוק לפני הטיסה מה המספר ביעד שלכם.</div>
+    <div class="sos">${items.map((x, k) => `<button class="sosb" data-k="${k}"><span class="en" lang="en">${esc(x[0])}</span><span class="he">${esc(x[1])}</span></button>`).join('')}</div>`;
+  view.querySelectorAll('.sosb').forEach(b => b.onclick = () => speak(items[+b.dataset.k][0], true));
 }
 
 /* --- הישגים, יעד ותזכורת --- */

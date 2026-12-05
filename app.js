@@ -33,7 +33,8 @@ const ic = (n, st = '') => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true
 
 /* ---------- שמירת התקדמות: בדפדפן, ולמשתמש מחובר גם בענן ---------- */
 const KEY = 'travel-english-v1';
-const fresh = p => Object.assign({ level: 0, cards: {}, days: [], xp: 0, today: { d: '', n: 0 }, hideEn: false }, p || {});
+const fresh = p => Object.assign({ level: 0, cards: {}, days: [], xp: 0, today: { d: '', n: 0 }, hideEn: false,
+  goalMin: 10, lessons: 0, lastLesson: '', badges: {}, bestStreak: 0, aiChats: 0, goalDays: 0, remindAt: '20:00' }, p || {});
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)) } catch (e) { S = null }
 S = fresh(S);
@@ -53,7 +54,38 @@ function activity(n = 1) {
   const t = dstr(new Date());
   if (!S.days.includes(t)) { S.days.push(t); if (S.days.length > 90) S.days.shift(); }
   if (S.today.d !== t) S.today = { d: t, n: 0 };
-  S.today.n += n; S.xp += n * 10; save();
+  const before = S.today.n;
+  S.today.n += n; S.xp += n * 10;
+  if (before < goalN() && S.today.n >= goalN()) { S.goalDays = (S.goalDays || 0) + 1; setTimeout(() => flash('כל הכבוד! השלמתם את היעד היומי'), 300); }
+  S.bestStreak = Math.max(S.bestStreak || 0, streak());
+  checkBadges(); save();
+}
+const GOALS = { 5: 10, 10: 20, 20: 40 }; // דקות ← מספר תרגולים
+const goalN = () => GOALS[S.goalMin] || 20;
+const todayN = () => S.today.d === dstr(new Date()) ? S.today.n : 0;
+const cardsN = () => Object.keys(S.cards).length;
+
+/* ---------- הישגים ---------- */
+const BADGES = [
+  ['first', 'צעד ראשון', 'התרגול הראשון שלכם', () => S.xp > 0],
+  ['test', 'יודעים איפה עומדים', 'סיימתם את מבחן המיון', () => S.level > 0],
+  ['lesson1', 'שיעור ראשון', 'השלמתם שיעור יומי', () => S.lessons >= 1],
+  ['lesson10', 'מתמידים', '10 שיעורים יומיים', () => S.lessons >= 10],
+  ['goal7', 'עומדים ביעד', 'עמדתם ביעד היומי 7 פעמים', () => S.goalDays >= 7],
+  ['streak3', '3 ימים ברצף', 'תרגלתם 3 ימים רצופים', () => S.bestStreak >= 3],
+  ['streak7', 'שבוע שלם', 'תרגלתם 7 ימים רצופים', () => S.bestStreak >= 7],
+  ['streak30', 'חודש של התמדה', 'תרגלתם 30 ימים רצופים', () => S.bestStreak >= 30],
+  ['cards25', '25 ביטויים', '25 ביטויים במערכת החזרה', () => cardsN() >= 25],
+  ['cards60', '60 ביטויים', '60 ביטויים במערכת החזרה', () => cardsN() >= 60],
+  ['cards130', 'כל הביטויים', 'כל 130 הביטויים במערכת החזרה', () => cardsN() >= SC.reduce((a, x) => a + x.phrases.length, 0)],
+  ['ai1', 'שוברים את הקרח', 'השיחה הראשונה עם דמות AI', () => S.aiChats >= 1],
+  ['ai10', 'מדברים חופשי', '10 שיחות עם דמויות AI', () => S.aiChats >= 10],
+  ['explorer', 'מטיילים בכל העולם', 'התחלתם ללמוד בכל התרחישים', () => SC.every(x => x.phrases.some((_, i) => S.cards[x.id + '.' + i]))],
+  ['xp1000', '1,000 נקודות', 'צברתם 1,000 נקודות', () => S.xp >= 1000]
+];
+function checkBadges() {
+  S.badges = S.badges || {};
+  for (const [id, name, , ok] of BADGES) if (!S.badges[id] && ok()) { S.badges[id] = Date.now(); setTimeout(() => flash('הישג חדש: ' + name), 900); }
 }
 function streak() {
   const d = new Date(); let c = 0;
@@ -63,7 +95,7 @@ function streak() {
 }
 const dueCards = () => Object.entries(S.cards).filter(([, c]) => c.due <= Date.now()).map(([id]) => id);
 const phraseById = id => { const [s, i] = id.split('.'); const sc = SC.find(x => x.id === s); return sc && sc.phrases[+i] ? { sc, p: sc.phrases[+i] } : null; };
-function addCard(id) { if (!S.cards[id]) { S.cards[id] = { ease: 2.5, iv: 0, reps: 0, due: Date.now() }; save(); return true; } return false; }
+function addCard(id) { if (!S.cards[id]) { S.cards[id] = { ease: 2.5, iv: 0, reps: 0, due: Date.now() }; checkBadges(); save(); return true; } return false; }
 
 // חזרה מרווחת (גרסה מפושטת של SM-2)
 function grade(id, g) {
@@ -215,6 +247,8 @@ function route() {
   if (authMode() && cloudUid !== Cloud.user.uid) { view.innerHTML = '<p class="muted">טוען את ההתקדמות שלך…</p>'; return; }
   const h = location.hash.slice(1) || 'home';
   if (h === 'account') return renderAccount();
+  if (h === 'lesson') return renderLesson();
+  if (h === 'badges') return renderBadges();
   if (h === 'test') return renderTest();
   if (h === 'review') return renderReview();
   if (h === 'method') return renderMethod();
@@ -325,7 +359,7 @@ function renderHome() {
       <div class="fields">
         <div><span>רמה</span><b>${LEVELS[S.level]}</b></div>
         <div><span>רצף ימים</span><b>${streak()}</b></div>
-        <div><span>תרגולים היום</span><b>${S.today.d === dstr(new Date()) ? S.today.n : 0}</b></div>
+        <div><span>יעד יומי</span><b>${Math.min(todayN(), goalN())}/${goalN()}</b><div class="bar" style="margin-top:4px"><i style="width:${Math.min(100, todayN() / goalN() * 100)}%"></i></div></div>
         <div><span>נקודות</span><b>${S.xp}</b></div>
       </div>
     </div>
@@ -334,6 +368,7 @@ function renderHome() {
       <a class="btn" style="background:#fff;color:#121a2b;border-color:#fff" href="#review">${due ? 'להתחיל חזרה' : 'לחזרה יומית'}</a>
     </div>
   </section>
+  ${lessonCard()}
   ${S.level ? '' : `<div class="note sec" style="margin-top:16px"><b>מתחילים כאן:</b> מבחן מיון קצר (12 שאלות, כ-3 דקות) יתאים לכם את הביטויים והשיחות לרמה שלכם. <div class="row" style="margin-top:10px"><a class="btn acc" href="#test">למבחן המיון</a><span class="muted small">אפשר גם לדלג ולבחור תרחיש.</span></div></div>`}
   <section class="sec">
     <h2>לאן טסים היום?</h2>
@@ -343,7 +378,9 @@ function renderHome() {
       return `<a class="dest" href="#s-${sc.id}"><span class="ico">${ic(sc.icon)}</span><span style="flex:1"><b>${sc.he}</b><span class="en muted small">${sc.en}</span><div class="bar" title="${n} מתוך ${sc.phrases.length} ביטויים בחזרה"><i style="width:${n / sc.phrases.length * 100}%"></i></div></span></a>`;
     }).join('')}</div>
   </section>
-  <section class="sec note"><b>הסוד: 10 דקות ביום.</b> ביטוי שלם אחד שאומרים בקול שווה יותר מעשר מילים שקוראים. ${total ? `יש לכם ${total} ביטויים במערכת החזרה.` : 'הוסיפו ביטויים לחזרה מתוך כל תרחיש.'} <a href="#method" style="color:var(--blue)">איך השיטה עובדת</a></section>`;
+  <section class="sec"><div class="row" style="justify-content:space-between"><h2>הישגים</h2><a class="back" href="#badges">כל ההישגים והיעד היומי</a></div>
+    <div class="badges mini">${BADGES.map(b => badgeHtml(b)).join('')}</div></section>
+  <section class="sec note"><b>הסוד: 10 דקות ביום.</b> ביטוי שלם אחד שאומרים בקול שווה יותר מעשר מילים שקוראים. ${total ? `יש לכם ${total} ביטויים במערכת החזרה.` : 'הוסיפו ביטויים לחזרה מתוך כל תרחיש.'} <a href="#method" style="color:var(--blue)">איך השיטה עובדת</a> · <a href="#test" style="color:var(--blue)">מבחן מיון</a></section>`;
 }
 
 /* --- מבחן מיון --- */
@@ -352,7 +389,7 @@ function renderTest() {
   const draw = () => {
     if (q >= PT.length) {
       const lv = right <= 5 ? 1 : right <= 9 ? 2 : 3;
-      S.level = lv; activity(3); save();
+      S.level = lv; activity(3); checkBadges(); save();
       const tip = ['', 'נתחיל מביטויי מפתח קצרים ומשפטי הישרדות — הם יכסו לכם 80% מהמצבים בטיול.', 'אתם מסתדרים. עכשיו נעבוד על שיחה שוטפת ותגובה מהירה בלי לתרגם בראש.', 'רמה טובה! נתמקד בניואנסים, נימוס, מיקוח ופתרון בעיות מורכבות.'][lv];
       view.innerHTML = `<div class="qcard"><span class="muted">תוצאה: ${right} מתוך ${PT.length}</span><h2>הרמה שלכם: ${LEVELS[lv]}</h2><p>${tip}</p><div class="row"><a class="btn pri" href="#s-airport">להתחיל מהשדה תעופה</a><a class="btn" href="#home">לכל היעדים</a></div></div>`;
       return;
@@ -510,6 +547,7 @@ function renderScenario(sc) {
       $('#startRow').remove(); $('#composer').hidden = false;
       sayBox($('#sb'), said => {
         if (busy) return;
+        if (!log.some(m => m.who === 'me')) { S.aiChats = (S.aiChats || 0) + 1; checkBadges(); save(); }
         log.push({ who: 'me', text: said });
         const m = add(`<div class="msg you"><span class="who">אתם</span><span class="en" lang="en"></span></div>`);
         m.querySelector('.en').textContent = said; activity();
@@ -580,6 +618,116 @@ function renderReview() {
     });
   };
   draw();
+}
+
+/* --- שיעור יומי --- */
+function nextUnit() {
+  const lvl = Math.max(1, S.level || 1);
+  for (const pass of [lvl, 3]) for (const sc of SC) {
+    const c = sc.phrases.map((p, i) => ({ sc, p, i, id: sc.id + '.' + i })).filter(x => x.p[0] <= pass && !S.cards[x.id]);
+    if (c.length) return { sc, fresh: c.slice(0, 3) };
+  }
+  return { sc: null, fresh: [] };
+}
+function lessonCard() {
+  const done = S.lastLesson === dstr(new Date()), u = nextUnit(), due = dueCards().length;
+  return `<section class="lesson sec" style="margin-top:16px">
+    <div><span class="small">${done ? 'השיעור של היום הושלם ✓' : 'השיעור היומי · כ-' + S.goalMin + ' דקות'}</span>
+    <h2>${done ? 'כל הכבוד! רוצים עוד סיבוב?' : u.sc ? 'היום: ' + esc(u.sc.he) : 'חזרה על כל מה שלמדתם'}</h2>
+    <p>${u.fresh.length ? u.fresh.length + ' ביטויים חדשים' : 'אין ביטויים חדשים'}${due ? ' · ' + Math.min(due, 6) + ' לחזרה' : ''} · חידון קצר</p></div>
+    <a class="btn" href="#lesson">${done ? 'עוד שיעור' : 'להתחיל'}</a></section>`;
+}
+function renderLesson() {
+  const u = nextUnit(), due = dueCards().slice(0, 6);
+  const steps = [];
+  u.fresh.forEach(x => steps.push({ t: 'learn', x }));
+  due.forEach(id => { const r = phraseById(id); if (r) steps.push({ t: 'review', id, x: { sc: r.sc, p: r.p, id } }); });
+  u.fresh.forEach(x => steps.push({ t: 'quiz', x }));
+  if (!steps.length) { view.innerHTML = `<div class="qcard"><h2>למדתם הכול ואין כרגע מה לחזור!</h2><p>נסו שיחה חופשית עם דמות AI באחד התרחישים.</p><a class="btn pri" href="#home">לכל היעדים</a></div>`; return; }
+  let k = 0, good = 0;
+  const head = () => `<div class="row" style="justify-content:space-between"><span class="muted">שיעור יומי${u.sc ? ' · ' + esc(u.sc.he) : ''} · ${k + 1}/${steps.length}</span><a class="back" href="#home">יציאה</a></div><div class="bar"><i style="width:${k / steps.length * 100}%"></i></div>`;
+  const next = () => { k++; draw(); };
+  function draw() {
+    stopSpeak();
+    if (k >= steps.length) {
+      const first = S.lastLesson !== dstr(new Date());
+      S.lessons = (S.lessons || 0) + 1; S.lastLesson = dstr(new Date()); activity(3);
+      view.innerHTML = `<div class="qcard"><span class="muted">השיעור הושלם</span><h2>${first ? 'מעולה! עוד יום ברצף' : 'סיבוב נוסף הושלם'}</h2>
+        <p>למדתם ${u.fresh.length} ביטויים חדשים, חזרתם על ${due.length}, ועניתם נכון על ${good} מתוך ${u.fresh.length} שאלות בחידון.</p>
+        <p>רצף: <b>${streak() === 1 ? 'יום אחד' : streak() + ' ימים'}</b> · יעד יומי: <b>${Math.min(todayN(), goalN())}/${goalN()}</b></p>
+        <div class="row">${u.sc ? `<a class="btn acc" href="#s-${u.sc.id}">לתרגל דיאלוג ושיחה עם AI על ${esc(u.sc.he)}</a>` : ''}<a class="btn" href="#home">לדף הבית</a></div></div>`;
+      return;
+    }
+    const st = steps[k], p = st.x.p;
+    if (st.t === 'learn') {
+      view.innerHTML = `<div class="qcard">${head()}<span class="lv" style="display:inline-block;margin-top:14px">ביטוי חדש</span>
+        <h2 style="margin-top:8px">${esc(p[2])}</h2><div class="res"><span class="en" lang="en" style="font-size:21px;font-weight:500;display:block;text-align:left">${esc(p[1])}</span>
+        <div class="row" style="margin-top:6px"><button class="ib" id="pl" aria-label="השמעה">${ic('speaker')}</button><button class="ib" id="pls" aria-label="השמעה איטית">${ic('slow')}</button><span class="muted small">האזינו ואמרו בקול</span></div></div>
+        <div id="sb"></div><div id="rs"></div><div class="row" style="margin-top:12px"><button class="btn pri" id="nx">הבא</button></div></div>`;
+      $('#pl').onclick = () => speak(p[1]); $('#pls').onclick = () => speak(p[1], true);
+      sayBox($('#sb'), said => { $('#rs').innerHTML = resultHtml(p[1], said).html; activity(); });
+      $('#nx').onclick = () => { if (addCard(st.x.id) || S.cards[st.x.id].reps === 0) grade(st.x.id, 2); next(); };
+      speak(p[1]);
+    } else if (st.t === 'review') {
+      view.innerHTML = `<div class="qcard">${head()}<span class="lv" style="display:inline-block;margin-top:14px">חזרה</span>
+        <h2 style="margin-top:8px">${esc(p[2])}</h2><div id="sb"></div><div id="rs"></div>
+        <div class="row" style="margin-top:12px" id="showRow"><button class="btn pri" id="show">הצג תשובה</button></div>
+        <div id="ans" hidden><div class="res"><span class="en" lang="en" style="font-size:20px;font-weight:500;display:block;text-align:left">${esc(p[1])}</span></div>
+        <div class="grades"><button class="btn" data-g="0">שכחתי</button><button class="btn" data-g="1">קשה</button><button class="btn" data-g="2">ידעתי</button><button class="btn" data-g="3">קל</button></div></div></div>`;
+      const show = () => { $('#ans').hidden = false; $('#showRow').hidden = true; speak(p[1]); };
+      sayBox($('#sb'), said => { $('#rs').innerHTML = resultHtml(p[1], said).html; show(); });
+      $('#show').onclick = show;
+      view.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { grade(st.id, +b.dataset.g); next(); });
+    } else {
+      const others = st.x.sc.phrases.filter(q => q !== p).sort(() => Math.random() - .5).slice(0, 2);
+      const opts = [p, ...others].sort(() => Math.random() - .5);
+      view.innerHTML = `<div class="qcard">${head()}<span class="lv" style="display:inline-block;margin-top:14px">חידון</span>
+        <h2 style="margin-top:8px">${esc(p[2])}</h2><div class="opts">${opts.map((o, i) => `<button class="btn" data-i="${i}"><span class="en">${esc(o[1])}</span></button>`).join('')}</div></div>`;
+      view.querySelectorAll('.opts .btn').forEach(b => b.onclick = () => {
+        const ok = opts[+b.dataset.i] === p;
+        view.querySelectorAll('.opts .btn').forEach(x => x.disabled = true);
+        b.classList.add(ok ? 'ok' : 'no'); view.querySelector(`[data-i="${opts.indexOf(p)}"]`).classList.add('ok');
+        if (ok) { good++; activity(); } else if (S.cards[st.x.id]) S.cards[st.x.id].due = Date.now() + 10 * 60e3;
+        speak(p[1]); setTimeout(next, 1300);
+      });
+    }
+  }
+  draw();
+}
+
+/* --- הישגים, יעד ותזכורת --- */
+function badgeHtml([id, name, desc]) {
+  const on = S.badges && S.badges[id];
+  return `<div class="badge ${on ? 'on' : ''}" title="${esc(desc)}"><span class="medal">${on ? ic('check') : ''}</span><b>${esc(name)}</b><small>${esc(desc)}</small></div>`;
+}
+function renderBadges() {
+  const n = BADGES.filter(b => S.badges && S.badges[b[0]]).length;
+  view.innerHTML = `<a class="back" href="#home">${ic('back')} חזרה</a>
+    <h1 style="font-size:clamp(28px,5vw,40px);margin:6px 0 4px">ההישגים שלי</h1><p class="muted" style="margin-top:0">${n} מתוך ${BADGES.length} · שיא רצף: ${S.bestStreak || 0} ימים · ${S.lessons || 0} שיעורים</p>
+    <div class="badges">${BADGES.map(b => badgeHtml(b)).join('')}</div>
+    <section class="sec qcard"><h2 style="margin:0 0 6px">היעד היומי</h2><p class="muted" style="margin-top:0">כמה זמן ביום אתם רוצים להקדיש?</p>
+      <div class="row">${[5, 10, 20].map(m => `<button class="chip ${S.goalMin === m ? 'on' : ''}" data-goal="${m}">${m} דקות</button>`).join('')}</div>
+      <h2 style="margin:22px 0 6px">תזכורת יומית</h2><p class="muted" style="margin-top:0">מוסיפים ליומן בטלפון אירוע יומי חוזר עם התראה וקישור ישיר לשיעור.</p>
+      <div class="row"><label class="row">שעה <input type="time" id="rt" value="${esc(S.remindAt || '20:00')}" style="min-height:44px;font-size:16px;border-radius:12px;border:1.5px solid var(--line);padding:6px 10px;background:var(--bg);color:var(--ink)"></label>
+      <button class="btn pri" id="ics">${ic('plus')} הוספה ליומן</button></div>
+      <p class="muted small" id="icsMsg"></p></section>`;
+  view.querySelectorAll('[data-goal]').forEach(b => b.onclick = () => { S.goalMin = +b.dataset.goal; save(); renderBadges(); flash('היעד עודכן ל-' + S.goalMin + ' דקות ביום'); });
+  $('#ics').onclick = () => {
+    const t = ($('#rt').value || '20:00').split(':'); S.remindAt = $('#rt').value; save();
+    const d = new Date(); d.setHours(+t[0], +t[1], 0, 0); if (d < new Date()) d.setDate(d.getDate() + 1);
+    const pad = x => String(x).padStart(2, '0');
+    const dt = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
+    const now = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+    const url = location.origin + location.pathname + '#lesson';
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//travel-english//HE', 'BEGIN:VEVENT', `UID:te-daily-${Date.now()}@travel-english`, `DTSTAMP:${now}`,
+      `DTSTART:${dt}`, `DURATION:PT${S.goalMin}M`, 'RRULE:FREQ=DAILY', 'SUMMARY:אנגלית לדרך - השיעור היומי', `DESCRIPTION:${url}`, `URL:${url}`,
+      'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', 'DESCRIPTION:זמן לשיעור היומי באנגלית', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    try {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = 'english-reminder.ics';
+      document.body.appendChild(a); a.click(); a.remove();
+      $('#icsMsg').textContent = 'הקובץ ירד. פתחו אותו מההורדות, והיומן יציע להוסיף את האירוע.';
+    } catch (e) { $('#icsMsg').textContent = 'לא הצלחנו ליצור את הקובץ בדפדפן הזה.'; }
+  };
 }
 
 /* --- שיטת הלימוד --- */

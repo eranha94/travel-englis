@@ -55,9 +55,9 @@ main{max-width:880px;margin:auto;padding:20px max(4vw,14px) 60px}
 </style>
 <header class="top"><nav>
   <a class="brand" href="#home"><svg class="i" viewBox="0 0 24 24" style="width:26px;height:26px"><path d="M10.5 4.5c0-1 .7-1.8 1.5-1.8s1.5.8 1.5 1.8V10l7.5 4.5v2L13.5 14v4.5l2.5 1.8V22L12 21l-4 1v-1.7l2.5-1.8V14L3 16.5v-2L10.5 10z"/></svg>אנגלית לדרך</a>
-  <a class="nl" href="#review">חזרה יומית</a>
-  <a class="nl" href="#test">מבחן מיון</a>
-  <a class="nl" href="#method">איך לומדים</a>
+  <a class="nl" href="#lesson">שיעור יומי</a>
+  <a class="nl" href="#review">חזרה</a>
+  <a class="nl" href="#badges">הישגים</a>
   <a class="nl who" id="who" href="#account" hidden></a>
 </nav></header>
 
@@ -145,6 +145,16 @@ main{max-width:880px;margin:auto;padding:20px max(4vw,14px) 60px}
 .amsg{margin:0;min-height:1.4em;color:var(--bad);font-size:15px}.amsg.ok{color:var(--ok)}
 .linkb{background:none;border:0;color:var(--blue);font:inherit;font-weight:500;cursor:pointer;min-height:44px;padding:0}
 .top a.who{background:rgba(255,255,255,.16);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;line-height:24px}
+.lesson{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:20px 22px;border-radius:20px;background:var(--blue);color:#fff}
+.lesson h2{font-size:24px;margin:4px 0}.lesson p{margin:0;opacity:.9}
+.lesson .btn{background:#fff;color:#121a2b;border-color:#fff;min-width:120px}
+.badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px}
+.badges.mini{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:132px;overflow-x:auto;padding-bottom:6px}
+.badge{padding:14px 12px;border-radius:16px;border:1.5px dashed var(--line);text-align:center;color:var(--mute)}
+.badge .medal{width:44px;height:44px;border-radius:50%;margin:0 auto 8px;display:grid;place-items:center;background:var(--card);border:1.5px solid var(--line)}
+.badge b{display:block;font-size:15px;line-height:1.2}.badge small{display:block;font-size:13px;margin-top:4px}
+.badge.on{border-style:solid;border-color:var(--tag);color:var(--ink)}
+.badge.on .medal{background:var(--tag);border-color:var(--tag);color:#fff}
 .flash{position:fixed;inset-inline:0;bottom:18px;margin:auto;width:max-content;max-width:92vw;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none}
 .flash.on{opacity:1}
 </style>

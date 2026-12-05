@@ -1,0 +1,15 @@
+{
+  "name": "אנגלית לדרך",
+  "short_name": "אנגלית לדרך",
+  "description": "לומדים אנגלית למטיילים: ביטויים, דיאלוגים, תרגול דיבור ושיחה עם AI",
+  "lang": "he",
+  "dir": "rtl",
+  "start_url": "./#home",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1f5fd6",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

@@ -22,7 +22,12 @@ const P = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   send: '<path d="M20 4 3 11l7 2 2 7z"/>',
-  back: '<path d="m9 6 6 6-6 6"/>'
+  back: '<path d="m9 6 6 6-6 6"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l2 2M15 8l2 2"/>',
+  camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  card: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 15h4"/>',
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>'
 };
 const ic = (n, st = '') => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"${st ? ` style="${st}"` : ''}>${P[n]}</svg>`;
 
@@ -370,7 +375,7 @@ function renderTest() {
 
 /* --- תרחיש --- */
 function renderScenario(sc) {
-  let tab = 'phrases', filter = S.level || 0;
+  let tab = 'phrases', filter = S.level || 0, di = 0;
   const shell = () => {
     view.innerHTML = `<a class="back" href="#home">${ic('back')} כל היעדים</a>
       <div class="shead"><span class="dest" style="border:0;padding:0;min-height:0"><span class="ico">${ic(sc.icon)}</span></span><div><h1>${sc.he}</h1><span class="en muted">${sc.en}</span></div></div>
@@ -416,11 +421,11 @@ function renderScenario(sc) {
   }
 
   function dialog() {
-    const pane = $('#pane'), L = sc.dialogue.lines;
+    const DL = sc.dialogues[di] || sc.dialogues[0], pane = $('#pane'), L = DL.lines;
     let mode = 'read', step = 0, playing = false;
     const draw = () => {
       const shown = mode === 'read' ? L : L.slice(0, step);
-      pane.innerHTML = `<h3 style="margin-bottom:4px">${esc(sc.dialogue.title)}</h3>
+      pane.innerHTML = `${sc.dialogues.length > 1 ? `<div class="row" style="margin-bottom:10px">${sc.dialogues.map((d, n) => `<button class="chip ${n === di ? 'on' : ''}" data-di="${n}">${esc(d.title)}</button>`).join('')}</div>` : ''}<h3 style="margin-bottom:4px">${esc(DL.title)}</h3>
         <p class="muted" style="margin-top:0">${mode === 'read' ? 'שלב 1: האזינו וקראו (Shadowing — חזרו בקול אחרי כל שורה). שלב 2: שחקו את התפקיד שלכם.' : 'אתם בכחול. קראו את ההנחיה בעברית ואמרו את המשפט באנגלית.'}</p>
         <div class="row" style="margin-bottom:14px">
           <button class="btn ${mode === 'read' ? 'pri' : ''}" data-m="read">קריאה והאזנה</button>
@@ -429,6 +434,7 @@ function renderScenario(sc) {
         </div>
         <div class="chat">${shown.map((l, k) => bubble(l, k)).join('')}</div>
         <div id="stage" style="margin-top:12px"></div>`;
+      pane.querySelectorAll('[data-di]').forEach(b => b.onclick = () => { stopSpeak(); playing = false; di = +b.dataset.di; dialog(); });
       pane.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { stopSpeak(); playing = false; mode = b.dataset.m; step = 0; draw(); if (mode === 'role') advance(); });
       const pa = pane.querySelector('[data-playall]');
       if (pa) pa.onclick = async () => {
@@ -536,7 +542,7 @@ function renderScenario(sc) {
   shell();
 }
 function roleHe(sc) {
-  return { airport: 'פקיד ביקורת גבולות / דלפק צ׳ק-אין', hotel: 'פקידת קבלה במלון', restaurant: 'מלצר', transport: 'נהג מונית / קופאי ברכבת', directions: 'מקומי ברחוב', shopping: 'מוכר בשוק', emergency: 'רוקחת / שוטר', smalltalk: 'מטייל אחר בהוסטל' }[sc.id] || 'דמות מקומית';
+  return { airport: 'פקיד ביקורת גבולות / דלפק צ׳ק-אין', hotel: 'פקידת קבלה במלון', restaurant: 'מלצר', transport: 'נהג מונית / קופאי ברכבת', directions: 'מקומי ברחוב', shopping: 'מוכר בשוק', emergency: 'רוקחת / שוטר', smalltalk: 'מטייל אחר בהוסטל', carrental: 'נציג השכרת רכב', sightseeing: 'קופאי במוזיאון / מדריך', money: 'פקיד בנק / חלפן', connect: 'מוכר בחנות סלולר', activities: 'נציג טיולים מאורגנים' }[sc.id] || 'דמות מקומית';
 }
 
 /* --- חזרה יומית --- */

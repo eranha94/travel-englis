@@ -225,3 +225,219 @@ window.PLACEMENT = [
   ['איזה ניסוח הכי מנומס?', ['Open the window.', 'Would you mind opening the window?', 'You open the window?'], 1],
   ['The receptionist told us that breakfast ___ from seven.', ['was served', 'serves', 'is serve'], 0]
 ];
+
+// ---------- תרחישים נוספים ----------
+window.SCENARIOS.push(
+  {
+    id: 'carrental', icon: 'key', he: 'השכרת רכב ודלק', en: 'Car rental & gas',
+    role: 'a car rental agent at the airport counter',
+    phrases: [
+      [1, 'I have a car reservation.', 'יש לי הזמנה של רכב.'],
+      [1, 'Is insurance included?', 'הביטוח כלול?'],
+      [1, 'Where can I return the car?', 'איפה אפשר להחזיר את הרכב?'],
+      [1, 'Fill it up, please.', 'תמלא עד הסוף, בבקשה.'],
+      [2, 'Is it manual or automatic?', 'זה ידני או אוטומטי?'],
+      [2, 'Do I need to return it with a full tank?', 'צריך להחזיר אותו עם מיכל מלא?'],
+      [2, 'Is there a charge for an additional driver?', 'יש תשלום על נהג נוסף?'],
+      [3, "What's the excess if the car gets damaged?", 'מה ההשתתפות העצמית אם הרכב ניזוק?'],
+      [3, 'Could you note these scratches before I leave?', 'אתה יכול לרשום את השריטות האלה לפני שאני יוצא?'],
+      [3, 'Are there any toll roads on the way?', 'יש כבישי אגרה בדרך?']
+    ],
+    dialogue: { title: 'איסוף רכב', lines: [
+      ['them', 'Hi! Do you have a reservation?', 'היי! יש לך הזמנה?'],
+      ['you', 'Yes, under the name Levi. Is insurance included?', 'כן, על השם לוי. הביטוח כלול?'],
+      ['them', 'Basic insurance is included. Would you like full coverage?', 'ביטוח בסיסי כלול. תרצה כיסוי מלא?'],
+      ['you', 'How much is it per day?', 'כמה זה עולה ליום?'],
+      ['them', 'Twelve euros a day.', 'שתים-עשרה יורו ליום.'],
+      ['you', "Okay, I'll take it. Do I need to return it with a full tank?", 'בסדר, אקח. צריך להחזיר עם מיכל מלא?'],
+      ['them', 'Yes, full to full. Here are your keys.', 'כן, מלא תמורת מלא. הנה המפתחות.'],
+      ['you', 'Great, thanks!', 'מעולה, תודה!']
+    ]}
+  },
+  {
+    id: 'sightseeing', icon: 'camera', he: 'אטרקציות ומוזיאונים', en: 'Sightseeing',
+    role: 'a ticket seller at a museum, or a local tour guide',
+    phrases: [
+      [1, 'Two tickets, please.', 'שני כרטיסים, בבקשה.'],
+      [1, 'What time do you close?', 'באיזו שעה אתם סוגרים?'],
+      [1, 'Can I take photos?', 'מותר לצלם?'],
+      [1, 'Is there a student discount?', 'יש הנחה לסטודנטים?'],
+      [2, 'Do you have an audio guide in Hebrew?', 'יש מדריך קולי בעברית?'],
+      [2, 'How long does the tour take?', 'כמה זמן נמשך הסיור?'],
+      [2, 'Where does the tour start?', 'מאיפה יוצא הסיור?'],
+      [3, 'Is it worth booking tickets in advance?', 'כדאי להזמין כרטיסים מראש?'],
+      [3, "Could you recommend something that isn't too touristy?", 'אתה יכול להמליץ על משהו שלא תיירותי מדי?'],
+      [3, 'Is the museum accessible by wheelchair?', 'המוזיאון נגיש לכיסא גלגלים?']
+    ],
+    dialogue: { title: 'בקופה של המוזיאון', lines: [
+      ['them', 'Hello! How can I help?', 'שלום! איך אפשר לעזור?'],
+      ['you', 'Hi, two adult tickets, please.', 'היי, שני כרטיסים למבוגרים, בבקשה.'],
+      ['them', "That's thirty euros. Would you like an audio guide?", 'זה שלושים יורו. תרצו מדריך קולי?'],
+      ['you', 'Yes, please. Do you have one in Hebrew?', 'כן, בבקשה. יש בעברית?'],
+      ['them', 'Sorry, only English, French and Spanish.', 'מצטער, רק אנגלית, צרפתית וספרדית.'],
+      ['you', 'English is fine. What time do you close?', 'אנגלית בסדר. באיזו שעה אתם סוגרים?'],
+      ['them', 'At six. The last entry is at five.', 'בשש. הכניסה האחרונה בחמש.'],
+      ['you', 'Perfect, thank you.', 'מעולה, תודה.']
+    ]}
+  },
+  {
+    id: 'money', icon: 'card', he: 'כסף, בנק וכספומט', en: 'Money & banks',
+    role: 'a bank teller or a currency exchange clerk',
+    phrases: [
+      [1, 'Where is the nearest ATM?', 'איפה הכספומט הקרוב?'],
+      [1, 'Do you accept credit cards?', 'אתם מקבלים כרטיסי אשראי?'],
+      [1, 'Can I pay in cash?', 'אפשר לשלם במזומן?'],
+      [1, "I'd like to change money.", 'אני רוצה להחליף כסף.'],
+      [2, "What's the exchange rate today?", 'מה שער החליפין היום?'],
+      [2, 'Is there a commission?', 'יש עמלה?'],
+      [2, 'The ATM kept my card.', 'הכספומט בלע לי את הכרטיס.'],
+      [3, 'Could I have some smaller bills, please?', 'אפשר לקבל שטרות קטנים יותר, בבקשה?'],
+      [3, 'I think I was charged in the wrong currency.', 'נראה לי שחייבו אותי במטבע הלא נכון.'],
+      [3, 'I need to block my card. It was stolen.', 'אני צריך לחסום את הכרטיס. הוא נגנב.']
+    ],
+    dialogue: { title: 'החלפת כסף', lines: [
+      ['you', "Hi, I'd like to change some money.", 'היי, אני רוצה להחליף כסף.'],
+      ['them', 'Sure. Which currency do you have?', 'בטח. איזה מטבע יש לך?'],
+      ['you', "Dollars. What's the exchange rate today?", 'דולרים. מה שער החליפין היום?'],
+      ['them', 'One dollar is zero point nine two euros.', 'דולר אחד שווה אפס נקודה תשעים ושתיים יורו.'],
+      ['you', 'Is there a commission?', 'יש עמלה?'],
+      ['them', 'Yes, three percent.', 'כן, שלושה אחוזים.'],
+      ['you', 'Okay. Could I have some smaller bills, please?', 'בסדר. אפשר שטרות קטנים, בבקשה?'],
+      ['them', 'Of course. Here you go.', 'כמובן. בבקשה.']
+    ]}
+  },
+  {
+    id: 'connect', icon: 'phone', he: 'טלפון, סים ואינטרנט', en: 'Phone & internet',
+    role: 'a salesperson in a mobile phone shop',
+    phrases: [
+      [1, 'I need a SIM card.', 'אני צריך כרטיס סים.'],
+      [1, 'How much data is included?', 'כמה גלישה כלולה?'],
+      [1, 'Is there free Wi-Fi here?', 'יש פה וויי-פיי חינמי?'],
+      [1, 'Can I charge my phone here?', 'אפשר להטעין פה את הטלפון?'],
+      [2, 'Do you have an eSIM for tourists?', 'יש לכם eSIM לתיירים?'],
+      [2, 'My phone has no signal.', 'אין לי קליטה בטלפון.'],
+      [2, 'Can you help me set it up?', 'אתה יכול לעזור לי להגדיר את זה?'],
+      [3, 'Does this plan include calls to Israel?', 'החבילה הזאת כוללת שיחות לישראל?'],
+      [3, 'What happens if I use up all my data?', 'מה קורה אם נגמרת לי הגלישה?'],
+      [3, 'Do I need to show my passport to buy a SIM?', 'צריך להציג דרכון כדי לקנות סים?']
+    ],
+    dialogue: { title: 'קניית סים', lines: [
+      ['you', 'Hi, I need a SIM card for two weeks.', 'היי, אני צריך סים לשבועיים.'],
+      ['them', 'We have a tourist plan with twenty gigabytes.', 'יש לנו חבילת תיירים עם עשרים ג׳יגה.'],
+      ['you', 'How much is it?', 'כמה היא עולה?'],
+      ['them', 'Twenty-five euros. Can I see your passport?', 'עשרים וחמישה יורו. אפשר לראות את הדרכון?'],
+      ['you', 'Here you go. Does it include calls to Israel?', 'בבקשה. היא כוללת שיחות לישראל?'],
+      ['them', 'No, only local calls. But you can use WhatsApp.', 'לא, רק שיחות מקומיות. אבל אפשר להשתמש בוואטסאפ.'],
+      ['you', "That's fine. Can you help me set it up?", 'זה בסדר. אתה יכול לעזור לי להגדיר?'],
+      ['them', 'Sure, give me your phone.', 'בטח, תן לי את הטלפון.']
+    ]}
+  },
+  {
+    id: 'activities', icon: 'sun', he: 'טיולים ופעילויות', en: 'Tours & activities',
+    role: 'a tour desk agent selling day trips and activities',
+    phrases: [
+      [1, "I'd like to book a tour.", 'אני רוצה להזמין סיור.'],
+      [1, 'What time does it start?', 'באיזו שעה זה מתחיל?'],
+      [1, 'How much is it per person?', 'כמה זה עולה לאדם?'],
+      [1, 'Is lunch included?', 'ארוחת צהריים כלולה?'],
+      [2, 'Do you pick us up from the hotel?', 'אתם אוספים אותנו מהמלון?'],
+      [2, 'What should we bring?', 'מה כדאי להביא?'],
+      [2, 'Is it suitable for children?', 'זה מתאים לילדים?'],
+      [3, "What happens if it's cancelled because of the weather?", 'מה קורה אם זה מתבטל בגלל מזג האוויר?'],
+      [3, 'Is it possible to book a private tour instead?', 'אפשר במקום זה להזמין סיור פרטי?'],
+      [3, "How difficult is the hike? We're not very experienced.", 'כמה קשה המסלול? אין לנו הרבה ניסיון.']
+    ],
+    dialogue: { title: 'הזמנת טיול יום', lines: [
+      ['them', 'Hi! Looking for a day trip?', 'היי! מחפשים טיול יום?'],
+      ['you', "Yes. We'd like to see the waterfalls tomorrow.", 'כן. נרצה לראות מחר את המפלים.'],
+      ['them', 'Great choice. The tour leaves at eight a.m.', 'בחירה מצוינת. הסיור יוצא בשמונה בבוקר.'],
+      ['you', 'Do you pick us up from the hotel?', 'אתם אוספים אותנו מהמלון?'],
+      ['them', "Yes, pickup is included. It's sixty euros per person.", 'כן, האיסוף כלול. זה שישים יורו לאדם.'],
+      ['you', 'Is lunch included?', 'ארוחת צהריים כלולה?'],
+      ['them', 'Yes, and you should bring good shoes and a swimsuit.', 'כן, וכדאי להביא נעליים טובות ובגד ים.'],
+      ['you', 'Perfect, two tickets, please.', 'מעולה, שני כרטיסים, בבקשה.']
+    ]}
+  }
+);
+
+// ---------- דיאלוג שני לתרחישים ----------
+const MORE_DIALOGUES = {
+  airport: { title: 'דלפק צ׳ק-אין', lines: [
+    ['them', 'Good morning. Where are you flying today?', 'בוקר טוב. לאן אתם טסים היום?'],
+    ['you', "To London. Here's my passport.", 'ללונדון. הנה הדרכון שלי.'],
+    ['them', 'Thank you. Are you checking in any bags?', 'תודה. אתם שולחים מזוודות?'],
+    ['you', 'Just one. Can I have a window seat, please?', 'רק אחת. אפשר מושב ליד החלון, בבקשה?'],
+    ['them', 'Sure. Your bag is two kilos over the limit.', 'בטח. המזוודה שלך חורגת בשני קילו.'],
+    ['you', 'Oh, can I move some things to my carry-on?', 'אה, אפשר להעביר כמה דברים לתיק היד?'],
+    ['them', 'Yes, go ahead. Boarding starts at gate twelve at ten.', 'כן, בבקשה. העלייה למטוס מתחילה בשער 12 בעשר.'],
+    ['you', 'Thank you very much.', 'תודה רבה.']
+  ]},
+  hotel: { title: 'תקלה בחדר', lines: [
+    ['you', "Hi, I'm in room 304. The air conditioning isn't working.", 'היי, אני בחדר 304. המזגן לא עובד.'],
+    ['them', "I'm sorry about that. I'll send someone up right away.", 'מצטערת על זה. אשלח מישהו מיד.'],
+    ['you', 'Thanks. Also, could we get some extra towels?', 'תודה. ואפשר לקבל עוד מגבות?'],
+    ['them', 'Of course. Anything else?', 'כמובן. עוד משהו?'],
+    ['you', 'Would it be possible to get a late check-out tomorrow?', 'אפשר לקבל צ׳ק-אאוט מאוחר מחר?'],
+    ['them', 'We can do one p.m. at no extra charge.', 'אנחנו יכולים עד אחת בצהריים בלי תוספת תשלום.'],
+    ['you', 'That would be great, thank you.', 'זה יהיה מעולה, תודה.']
+  ]},
+  restaurant: { title: 'בעיה בחשבון', lines: [
+    ['you', 'Excuse me, could we get the check, please?', 'סליחה, אפשר את החשבון, בבקשה?'],
+    ['them', 'Sure, here you go.', 'בטח, בבקשה.'],
+    ['you', "I think there's a mistake. We only had two drinks.", 'נראה לי שיש טעות. שתינו רק שני משקאות.'],
+    ['them', "Let me check. You're right, I'm so sorry.", 'רגע, אבדוק. אתה צודק, ממש מצטער.'],
+    ['you', 'No problem. Is service included?', 'אין בעיה. השירות כלול?'],
+    ['them', "No, it isn't. Tips are up to you.", 'לא. הטיפ לשיקולכם.'],
+    ['you', 'Okay. Can I pay by card?', 'בסדר. אפשר לשלם בכרטיס?'],
+    ['them', "Of course. I'll bring the machine.", 'כמובן. אביא את המכשיר.']
+  ]},
+  transport: { title: 'כרטיס לרכבת', lines: [
+    ['you', 'Hi, one ticket to Florence, please.', 'היי, כרטיס אחד לפירנצה, בבקשה.'],
+    ['them', 'One way or return?', 'הלוך או הלוך-חזור?'],
+    ['you', 'Return, please. When is the next train?', 'הלוך-חזור, בבקשה. מתי הרכבת הבאה?'],
+    ['them', "There's one at ten fifteen from platform four.", 'יש אחת ב-10:15 מרציף ארבע.'],
+    ['you', 'Do I need to change trains?', 'אני צריך להחליף רכבת?'],
+    ['them', "No, it's a direct train.", 'לא, זו רכבת ישירה.'],
+    ['you', 'Great. Do I need to validate the ticket?', 'מעולה. צריך לתקף את הכרטיס?'],
+    ['them', 'Yes, use the green machine before you get on.', 'כן, במכונה הירוקה לפני שעולים.']
+  ]},
+  directions: { title: 'מחפשים בית מרקחת', lines: [
+    ['you', 'Excuse me, is there a pharmacy near here?', 'סליחה, יש בית מרקחת קרוב?'],
+    ['them', "Yes, there's one on Main Street.", 'כן, יש אחד ברחוב הראשי.'],
+    ['you', 'Could you show me on the map?', 'אתה יכול להראות לי על המפה?'],
+    ['them', "Sure. We're here. Walk to the square and turn left.", 'בטח. אנחנו פה. תלך עד הכיכר ותפנה שמאלה.'],
+    ['you', 'Is it far?', 'זה רחוק?'],
+    ['them', 'About ten minutes. You can also take bus number five.', 'בערך עשר דקות. אפשר גם לקחת את אוטובוס חמש.'],
+    ['you', "I'll walk. Thanks a lot!", 'אלך ברגל. תודה רבה!']
+  ]},
+  shopping: { title: 'בחנות בגדים', lines: [
+    ['them', 'Hi! Can I help you find anything?', 'היי! אפשר לעזור למצוא משהו?'],
+    ['you', "I'm just looking, thanks.", 'אני רק מסתכל, תודה.'],
+    ['them', 'Sure, let me know if you need anything.', 'בטח, תגיד אם תצטרך משהו.'],
+    ['you', 'Actually, do you have this in a bigger size?', 'בעצם, יש את זה במידה יותר גדולה?'],
+    ['them', "Yes, here's a large. The fitting rooms are over there.", 'כן, הנה לארג׳. תאי המדידה שם.'],
+    ['you', 'Thanks. It fits! Can I get a tax refund on this?', 'תודה. זה מתאים! אפשר לקבל על זה החזר מע״מ?'],
+    ['them', "Yes, I'll give you the form at the register.", 'כן, אתן לך את הטופס בקופה.']
+  ]},
+  emergency: { title: 'דיווח על גניבה', lines: [
+    ['you', 'Hi, I need to report a theft. My wallet was stolen.', 'היי, אני צריך לדווח על גניבה. גנבו לי את הארנק.'],
+    ['them', "I'm sorry to hear that. Where did it happen?", 'מצטער לשמוע. איפה זה קרה?'],
+    ['you', 'On the metro, about an hour ago.', 'במטרו, לפני בערך שעה.'],
+    ['them', 'What was in the wallet?', 'מה היה בארנק?'],
+    ['you', 'Some cash and two credit cards.', 'קצת מזומן ושני כרטיסי אשראי.'],
+    ['them', 'Please fill out this form. Have you blocked your cards?', 'מלא בבקשה את הטופס הזה. חסמת את הכרטיסים?'],
+    ['you', 'Yes, I did. I need a police report for my insurance.', 'כן. אני צריך אישור משטרה בשביל הביטוח.'],
+    ['them', "No problem. You'll get a copy when you're done.", 'אין בעיה. תקבל עותק כשתסיים.']
+  ]},
+  smalltalk: { title: 'שיחה בבר', lines: [
+    ['them', 'Hi! Are you here on vacation?', 'היי! אתה פה בחופשה?'],
+    ['you', "Yes, I'm from Israel. And you?", 'כן, אני מישראל. ואתה?'],
+    ['them', 'I live here. How do you like the city so far?', 'אני גר פה. איך העיר עד עכשיו?'],
+    ['you', 'I love it! The food is amazing.', 'אני מת עליה! האוכל מדהים.'],
+    ['them', 'You should try the market on Sunday.', 'כדאי לך לנסות את השוק ביום ראשון.'],
+    ['you', 'Thanks for the tip! What do you do?', 'תודה על הטיפ! במה אתה עובד?'],
+    ['them', "I'm a teacher. It was nice talking to you!", 'אני מורה. היה נחמד לדבר איתך!'],
+    ['you', 'You too. Have a great evening!', 'גם איתך. ערב מעולה!']
+  ]}
+};
+window.SCENARIOS.forEach(s => { s.dialogues = [s.dialogue].concat(MORE_DIALOGUES[s.id] ? [MORE_DIALOGUES[s.id]] : []); });

@@ -113,6 +113,7 @@ const server = http.createServer((req,res) => {
       await page.locator('.mission-feedback.revealed').waitFor();await advance();
       const gate=(await page.locator('.mission-question').innerText()).match(/to ([A-Z]\d{2})/)[1];
       assert.equal(await page.locator('.gate-changed').innerText(),gate);
+      assert.equal(await page.locator('[data-mission-gate]').textContent(),gate);
       await respond('Gate B12.','retry');await respond('Where is gate '+gate+'?');await advance();
       await respond('Here you go.');await advance();
       await page.locator('.mission-finish').waitFor();

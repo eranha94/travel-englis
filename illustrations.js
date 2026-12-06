@@ -128,6 +128,14 @@
     ], bubbles:{them:[4,5],you:[51,5]}};
   }
   const STAGES = {
+    'passport-control': av => counterScene('passport-control',av,
+      panel('#e1e5e1','#bbc8c7')+rect(18,13,164,29,C.navy,3)+label(100,32,'PASSPORT CONTROL',C.gold,11)+rect(13,55,157,111,'#a7b6b6',3)+rect(21,64,132,74,'#d9e1de',3)+line('M87 64v74','#b3c1c1',2)+rect(204,19,130,46,'#e7dfc2',4)+label(269,36,'ARRIVALS',C.navy,11)+label(269,51,'ALL PASSPORTS',C.navy,8),
+      desk(16,145,186,'#61767c')+prop('key',rect(136,126,39,28,C.navy,3)+line('M154 133v14m-6-7h12',C.gold,1.5)+rect(136,152,39,2,C.gold,1))+rect(35,126,48,16,'#2c3e4c',2)+rect(207,152,5,35,'#6b7f82')+line('M212 154h42','#b84b40',5),
+      {hair:'short',shirt:'#304b66',acc:['cap','tag']},{themX:98,themY:105,youY:112}),
+    'boarding-gate': av => counterScene('boarding-gate',av,
+      panel('#dbe7e9','#c1c9c7')+windowView(181,15,163,91)+rect(14,15,143,37,C.navy,3)+label(86,28,'BOARDING',C.gold,9)+`<text data-mission-gate="true" x="85" y="44" text-anchor="middle" font-family="Rubik,Arial,sans-serif" font-size="15" font-weight="700" fill="#fff3d7">GATE</text>`+rect(13,64,128,56,'#aabfc2',4)+rect(25,75,104,36,'#f1e8d4',2)+label(77,98,'NOW BOARDING',C.navy,9),
+      desk(18,146,165,'#4b647a')+rect(37,123,48,21,'#263647',3)+prop('ticket',rect(127,131,54,24,'#f8e7bd',3)+line('M135 137h30m-30 6h19','#8d795b',1)+rect(167,136,7,14,C.red,1))+suitcase(310,148,'#ba5147'),
+      {hair:'bun',shirt:C.navy,acc:['tag','scarf']},{themX:95,youY:118}),
     security: av => counterScene('security',av,
       panel('#e3e8e9')+sign(10,14,121,'SECURITY')+rect(177,35,64,132,C.navy,4)+rect(187,47,44,120,'#c9d6d7',3)+rect(181,40,8,120,'#718a9b',2)+prop('scan',rect(192,55,34,3,'#e9a65a',1))+rect(12,111,115,37,'#8d9ba4',3)+rect(22,117,44,18,'#2b3b4c',2),
       desk(15,148,140,'#617985')+rect(160,158,92,9,'#3e5261',2)+prop('slide',rect(164,145,56,13,'#f5dfaf',3)+rect(170,141,41,10,'#b47c4d',2)),

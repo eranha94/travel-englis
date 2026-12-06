@@ -24,3 +24,10 @@ test('every actual travel station and side station has its own complete illustra
   assert.equal(new Set(panels).size,ids.length);
   assert.equal(ids.length,SCENARIOS.length);
 });
+
+test('airport roleplay uses four distinct locations including passport control and boarding gate',()=>{
+  const M=require('../airport-mission.js');
+  const ids=M.STAGES.map(s=>s.scene);
+  assert.equal(new Set(ids).size,4);
+  for(const id of ids){assert(ILLU.has(id));assert(ILLU.scene(id,'m').includes('data-prop='));}
+});

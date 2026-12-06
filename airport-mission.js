@@ -4,8 +4,8 @@
   const STAGES = [
     {id:'checkin',scene:'airport',name:'צ׳ק־אין',en:'CHECK-IN',icon:'suitcase',desc:'מוסרים מזוודה ובוחרים מקום.'},
     {id:'security',scene:'security',name:'בידוק',en:'SECURITY',icon:'shield',desc:'מסבירים מה יש בתיק.'},
-    {id:'passport',scene:'airport',name:'ביקורת דרכונים',en:'PASSPORT',icon:'book',desc:'מסבירים את מטרת הנסיעה.'},
-    {id:'boarding',scene:'plane',name:'שער העלייה',en:'BOARDING',icon:'plane',desc:'מוצאים את השער ומציגים כרטיס.'}
+    {id:'passport',scene:'passport-control',practice:'airport',name:'ביקורת דרכונים',en:'PASSPORT',icon:'book',desc:'מסבירים את מטרת הנסיעה.'},
+    {id:'boarding',scene:'boarding-gate',practice:'airport',name:'שער העלייה',en:'BOARDING',icon:'plane',desc:'מוצאים את השער ומציגים כרטיס.'}
   ];
   const FLIGHTS = [{flight:'TE 204',gate:'C17',seat:'12A'},{flight:'TE 318',gate:'A09',seat:'8F'},{flight:'TE 502',gate:'D24',seat:'16A'}];
   const norm = t => String(t || '').toLowerCase().replace(/[’‘]/g,"'").replace(/\b(i'm|i’ve|i've|i’d|i'd|don't|doesn't|can't|won't|it's|that's|there's)\b/g,m=>({"i'm":"i am","i've":"i have","i’d":"i would","i'd":"i would","don't":"do not","doesn't":"does not","can't":"can not","won't":"will not","it's":"it is","that's":"that is","there's":"there is"}[m]||m)).replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();

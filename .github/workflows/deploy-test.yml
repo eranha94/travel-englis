@@ -1,0 +1,53 @@
+name: Deploy Travel English TEST
+
+on:
+  push:
+    branches:
+      - upgrade/phase-1-stability-learning
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: travel-english-test-hosting
+  cancel-in-progress: false
+
+jobs:
+  deploy-test:
+    if: github.ref == 'refs/heads/upgrade/phase-1-stability-learning'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+      - name: Validate
+        run: |
+          node --test tests/*.test.cjs
+          node --check app.js
+          node --check cloud.js
+          node --check sw.js
+          node -e "const f = require('fs'); const c = JSON.parse(f.readFileSync('.firebaserc')); if (JSON.stringify(c.targets['travel-english-60523'].hosting.test) !== JSON.stringify(['travel-english-60523-test'])) throw Error('Unexpected TEST target');"
+      - name: Install Firebase CLI
+        run: npm install --prefix "$RUNNER_TEMP/firebase-cli" --no-audit --no-fund firebase-tools@15.38.1
+      - name: Deploy TEST hosting only
+        env:
+          FIREBASE_TEST_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_TEST_SERVICE_ACCOUNT }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$FIREBASE_TEST_SERVICE_ACCOUNT" ]]; then
+            echo "::error::FIREBASE_TEST_SERVICE_ACCOUNT is not set in GitHub Secrets."
+            exit 1
+          fi
+          umask 077
+          key="$(mktemp "$RUNNER_TEMP/firebase-credentials.XXXXXX.json")"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$FIREBASE_TEST_SERVICE_ACCOUNT" > "$key"
+          unset FIREBASE_TEST_SERVICE_ACCOUNT
+          export GOOGLE_APPLICATION_CREDENTIALS="$key"
+          "$RUNNER_TEMP/firebase-cli/node_modules/.bin/firebase" deploy --project travel-english-60523 --only hosting:test --non-interactive

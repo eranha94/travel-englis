@@ -50,4 +50,35 @@ jobs:
           printf '%s' "$FIREBASE_TEST_SERVICE_ACCOUNT" > "$key"
           unset FIREBASE_TEST_SERVICE_ACCOUNT
           export GOOGLE_APPLICATION_CREDENTIALS="$key"
+          # Validate the credential without printing private key material or access tokens.
+          export FIREBASE_CLI_DIR="$RUNNER_TEMP/firebase-cli"
+          node <<'NODE'
+          const fs = require('node:fs');
+          const crypto = require('node:crypto');
+          let c;
+          try { c = JSON.parse(fs.readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, 'utf8')); }
+          catch { console.error('Credential check failed: secret is not valid JSON.'); process.exit(1); }
+          if (c.type !== 'service_account' || c.project_id !== 'travel-english-60523' ||
+              c.client_email !== 'github-hosting-deploy@travel-english-60523.iam.gserviceaccount.com' ||
+              !c.private_key || !c.private_key_id) {
+            console.error('Credential check failed: JSON is not the expected dedicated service account.'); process.exit(1);
+          }
+          try { crypto.createPrivateKey(c.private_key); }
+          catch { console.error('Credential check failed: invalid private key format.'); process.exit(1); }
+          console.log('Credential JSON and private key format validated.');
+          const { GoogleAuth } = require(require.resolve('google-auth-library', { paths: [process.env.FIREBASE_CLI_DIR] }));
+          (async () => {
+            try {
+              const auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/cloud-platform', 'https://www.googleapis.com/auth/firebase'] });
+              const token = await auth.getAccessToken();
+              if (!token) throw new Error('empty token');
+              console.log('Google OAuth access token acquired successfully.');
+            } catch (e) {
+              const reason = e?.response?.data?.error;
+              const supported = ['invalid_grant','invalid_client','unauthorized_client','invalid_scope','access_denied','invalid_request','temporarily_unavailable'];
+              console.error('Google OAuth authentication failed:', supported.includes(reason) ? reason : 'unknown error', 'HTTP', Number(e?.response?.status) || 'none');
+              process.exitCode = 1;
+            }
+          })();
+          NODE
           "$RUNNER_TEMP/firebase-cli/node_modules/.bin/firebase" deploy --project travel-english-60523 --only hosting:test --non-interactive

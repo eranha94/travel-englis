@@ -109,10 +109,10 @@
   const palette = { paper:'#efe3cc', sky:'#d8e8eb', floor:'#cbb99b', ink:C.ink, navy:C.navy, gold:C.gold, red:C.red, green:'#477b62' };
   const rect = (x,y,w,h,fill,rx=0) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}"/>`;
   const line = (d,stroke=palette.ink,w=2) => `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
-  const label = (x,y,t,fill=palette.navy,size=10) => `<text x="${x}" y="${y}" font-family="Rubik,Arial,sans-serif" font-size="${size}" font-weight="700" fill="${fill}" text-anchor="middle">${t}</text>`;
+  const label = (x,y,t,fill=palette.navy,size=10) => `<text x="${x}" y="${y}" font-family="Rubik,Arial,sans-serif" font-size="${size}" font-weight="700" fill="${fill}" text-anchor="middle">${String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;')}</text>`;
   const sign = (x,y,w,t) => rect(x,y,w,22,C.navy,3)+label(x+w/2,y+15,t,C.gold,10);
   const panel = (color=palette.paper,floor=palette.floor) => rect(0,0,360,210,color)+rect(0,167,360,43,floor)+line('M0 167H360', '#a99c87',1);
-  const windowView = (x,y,w,h) => `<g>${rect(x,y,w,h,'#bbdce7',8)}<circle cx="${x+w-19}" cy="${y+17}" r="11" fill="#f7dc8f"/><path d="M${x} ${y+h-15}l25-20 20 12 24-24 30 25v22H${x}Z" fill="#94afae"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="none" stroke="#fffbf3" stroke-width="5"/></g>`;
+  const windowView = (x,y,w,h) => `<g>${rect(x,y,w,h,'#bbdce7',8)}<g transform="translate(${x+2} ${y+2}) scale(${(w-4)/100} ${(h-4)/70})"><circle cx="79" cy="18" r="10" fill="#f7dc8f"/><path d="M0 56 22 36 43 48 70 23 100 49V70H0Z" fill="#94afae"/></g><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="none" stroke="#fffbf3" stroke-width="5"/></g>`;
   const table = (x=24,y=151,w=160,color='#b38c62') => rect(x,y,w,10,color,3)+rect(x+10,y+10,8,35,'#72563a',2)+rect(x+w-18,y+10,8,35,'#72563a',2);
   const desk = (x=20,y=139,w=174,color=C.navy) => rect(x,y,w,45,color,4)+rect(x-3,y-5,w+6,9,'#d2b78b',2);
   const prop = (kind,html) => `<g data-prop="${kind}">${html}</g>`;

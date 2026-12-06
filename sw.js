@@ -1,5 +1,5 @@
 // Offline app shell. Never serve HTML in place of scripts or JSON.
-const CACHE = 'travel-english-v15';
+const CACHE = 'travel-english-v16';
 const PREFIX = 'travel-english-';
 const SHELL = ['index.html', 'journal.css', 'app.js', 'data.js', 'illustrations.js', 'config.js', 'cloud.js', 'progress.js', 'manifest.webmanifest', 'icon.svg'];
 const SHELL_URLS = new Set(SHELL.map(file => new URL(file, self.registration.scope).href));

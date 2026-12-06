@@ -481,7 +481,24 @@ function renderScenario(sc) {
   const pos = STATIONS.indexOf(sc);
   const comic = !!(window.ILLU && ILLU.has(sc.id));
   const mood = {};
-  const setMood = m => { Object.assign(mood, m); const el = $('#scene svg'); if (el) el.outerHTML = ILLU.scene(sc.id, S.avatar || 'm', mood); };
+  // מעדכן את הבעות הדמויות ואת בועת הדיבור/המחשבה שבתוך האיור
+  const setMood = (m, say) => {
+    const svg = $('#scene svg'); if (!svg) return;
+    for (const w of ['you', 'them']) if (m[w] && m[w] !== mood[w]) { mood[w] = m[w]; ILLU.setMood(svg, sc.id, w, m[w]); }
+    if (say !== undefined) sceneBubble(say);
+  };
+  const sceneBubble = say => {
+    const fig = $('#scene'); if (!fig) return;
+    fig.querySelectorAll('.sbub').forEach(b => b.remove());
+    if (!say) return;
+    const pos = ILLU.bubblePos(sc.id)[say.who] || [4, 4];
+    const b = document.createElement('div');
+    b.className = 'sbub ' + (say.think ? 'think ' : 'talk ') + say.who;
+    b.style.left = pos[0] + '%'; b.style.top = pos[1] + '%';
+    b.textContent = say.text;
+    if (!say.think) { b.lang = 'en'; b.dir = 'ltr'; }
+    fig.appendChild(b);
+  };
   const shell = () => {
     const st = stState(sc), nx = STATIONS[pos + 1];
     view.innerHTML = `<a class="back" href="#home">${ic('back')} למפת המסע</a>
@@ -494,6 +511,15 @@ function renderScenario(sc) {
       ${stamped(sc) && pos >= 0 ? `<div class="note sec row" style="justify-content:space-between"><span><b>יש לכם חותמת בתחנה הזאת.</b> ${nx ? 'התחנה הבאה: ' + esc(nx.he) : 'סיימתם את כל המסע!'}</span>${nx ? `<a class="btn pri" href="#s-${nx.id}">לתחנה הבאה</a>` : ''}</div>` : ''}`;
     view.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { stopSpeak(); tab = b.dataset.t; shell(); });
     view.querySelectorAll('[data-av]').forEach(b => b.onclick = () => { S.avatar = b.dataset.av; save(); shell(); });
+    if (comic && !shell.intro) {
+      shell.intro = true;
+      const L0 = sc.dialogues[0].lines, first = L0.find(l => l[0] === 'them');
+      const t1 = setTimeout(() => { if (first) setMood({ them: 'talk' }, { who: 'them', text: first[1] }); }, 900);
+      const t2 = setTimeout(() => setMood({ them: 'neutral' }), 3200);
+      const t3 = setTimeout(() => { const y = L0.find(l => l[0] === 'you'); if (y) setMood({ you: 'think' }, { who: 'you', text: y[2], think: true }); }, 3600);
+      const t4 = setTimeout(() => setMood({ you: 'neutral' }, null), 7600);
+      cur.cleanup = () => [t1, t2, t3, t4].forEach(clearTimeout);
+    }
     ({ phrases, dialog, ai: aiPane })[tab]();
   };
   cur.rerender = () => { if (tab === 'ai') shell(); };
@@ -552,8 +578,8 @@ function renderScenario(sc) {
       if (pa) pa.onclick = async () => {
         if (playing) { playing = false; stopSpeak(); draw(); return; }
         playing = true; draw();
-        for (let k = 0; k < L.length && playing; k++) { hi(k); if (comic) setMood(L[k][0] === 'you' ? { you: 'talk', them: 'neutral' } : { them: 'talk', you: 'neutral' }); await speak(L[k][1]); await new Promise(r => setTimeout(r, L[k][0] === 'you' ? 1600 : 300)); }
-        playing = false; hi(-1); if (comic) setMood({ you: 'neutral', them: 'neutral' }); draw();
+        for (let k = 0; k < L.length && playing; k++) { hi(k); if (comic) setMood(L[k][0] === 'you' ? { you: 'talk', them: 'neutral' } : { them: 'talk', you: 'neutral' }, { who: L[k][0], text: L[k][1] }); await speak(L[k][1]); if (comic) setMood({ you: 'neutral', them: 'neutral' }); await new Promise(r => setTimeout(r, L[k][0] === 'you' ? 1600 : 300)); }
+        playing = false; hi(-1); if (comic) setMood({ you: 'neutral', them: 'neutral' }, null); draw();
       };
       pane.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => speak(L[+b.dataset.pl][1]));
       pane.querySelectorAll('[data-pls]').forEach(b => b.onclick = () => speak(L[+b.dataset.pls][1], true));
@@ -566,7 +592,8 @@ function renderScenario(sc) {
       : `<div class="cl them"><span class="chead">${ILLU.head('them', sc.id, av, 'neutral')}</span><div class="cb"><div class="speech"><span class="en" lang="en">${esc(l[1])}</span><span class="he">${esc(l[2])}</span></div>${tools(k)}</div></div>`;
     const bubble = (l, k) => comic ? cbubble(l, k) : `<div class="msg ${l[0]}"><span class="who">${l[0] === 'you' ? 'אתם' : 'הצד השני'}</span><span class="en" lang="en">${esc(l[1])}</span><span class="he">${esc(l[2])}</span><div class="mt"><button class="ib" data-pl="${k}" aria-label="השמעה">${ic('speaker')}</button><button class="ib" data-pls="${k}" aria-label="השמעה איטית">${ic('slow')}</button></div></div>`;
     async function advance() {
-      while (step < L.length && L[step][0] === 'them') { step++; draw(); if (comic) setMood({ them: 'talk', you: 'neutral' }); await speak(L[step - 1][1]); if (comic) setMood({ them: 'neutral' }); if (mode !== 'role') return; }
+      while (step < L.length && L[step][0] === 'them') { step++; draw(); if (comic) setMood({ them: 'talk', you: 'neutral' }, { who: 'them', text: L[step - 1][1] }); await speak(L[step - 1][1]); if (comic) setMood({ them: 'neutral' }); if (mode !== 'role') return; }
+      if (comic && step < L.length) setTimeout(() => setMood({ you: 'think' }, { who: 'you', text: L[step][2], think: true }), 500);
       if (step >= L.length) { $('#stage').innerHTML = `<div class="prompt"><b>סיימתם את הדיאלוג!</b> נסו עכשיו את אותו מצב בשיחה חופשית עם AI.<div class="row" style="margin-top:10px"><button class="btn pri" data-again>שוב</button><button class="btn acc" data-goai>לשיחה עם הדמות</button></div></div>`; const was = stamped(sc); S.dlg = S.dlg || {}; S.dlg[sc.id] = 1; activity(2); afterProgress(sc, was);
         $('#stage [data-again]').onclick = () => { step = 0; draw(); advance(); };
         $('#stage [data-goai]').onclick = () => { tab = 'ai'; shell(); }; return; }
@@ -578,10 +605,14 @@ function renderScenario(sc) {
         : `<div class="prompt"><span class="muted small">התור שלכם — איך אומרים:</span><div style="font-size:19px;font-weight:500">${esc(line[2])}</div><div data-say></div><div data-res></div><div class="row" style="margin-top:10px"><button class="btn" data-show>הצג תשובה</button><button class="btn pri" data-next hidden>המשך</button></div></div>`;
       const st = $('#stage'), next = st.querySelector('[data-next]');
       const reveal = () => { next.hidden = false; next.focus(); const sp = st.querySelector('[data-sp]'); if (sp) sp.hidden = false; };
-      const react = m => { if (!comic) return; setMood({ them: m, you: m === 'happy' ? 'happy' : 'neutral' }); const r = st.querySelector('[data-react]'); if (r) r.innerHTML = ILLU.head('them', sc.id, av, m); };
+      const react = m => {
+        if (!comic) return;
+        setMood({ you: 'talk' }, { who: 'you', text: line[1] });
+        setTimeout(() => { setMood({ them: m, you: m === 'happy' ? 'happy' : 'neutral' }); const r = st.querySelector('[data-react]'); if (r) r.innerHTML = ILLU.head('them', sc.id, av, m); }, 900);
+      };
       sayBox(st.querySelector('[data-say]'), said => { const r = resultHtml(line[1], said); st.querySelector('[data-res]').innerHTML = r.html; activity(); react(r.pct >= 70 ? 'happy' : 'confused'); reveal(); }).focus();
       st.querySelector('[data-show]').onclick = () => { st.querySelector('[data-res]').innerHTML = comic ? '' : `<div class="res en" style="text-align:left">${esc(line[1])}</div>`; speak(line[1]); react('neutral'); reveal(); };
-      next.onclick = () => { step++; if (comic) setMood({ you: 'neutral', them: 'neutral' }); draw(); advance(); };
+      next.onclick = () => { step++; if (comic) setMood({ you: 'neutral', them: 'neutral' }, null); draw(); advance(); };
     }
     draw();
   }

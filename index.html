@@ -268,8 +268,7 @@ main{max-width:880px;margin:auto;padding:20px max(4vw,14px) 60px}
 /* ---- קומיקס ---- */
 .scene{margin:0 0 14px;border-radius:18px;overflow:hidden;border:3px solid var(--ink);position:relative;background:#efe3cc;box-shadow:5px 5px 0 color-mix(in srgb,var(--ink) 85%,transparent)}
 .scene svg{display:block;width:100%;height:auto}
-.caption{position:absolute;top:8px;inset-inline-start:8px;max-width:62%;background:#fff6c9;color:#2a2420;border:2px solid #2a2420;padding:6px 10px;font-size:14px;line-height:1.35;border-radius:4px;box-shadow:2px 2px 0 #2a2420}
-@media(max-width:520px){.caption{position:static;max-width:none;border-width:0;border-top:2px solid #2a2420;border-radius:0;box-shadow:none}}
+.caption{background:#fff6c9;color:#2a2420;border-top:2px solid #2a2420;padding:7px 12px;font-size:14px;line-height:1.4}
 .cl{display:flex;gap:10px;align-items:flex-start;padding:6px;border-radius:16px}
 .cl.hl{background:color-mix(in srgb,var(--gold) 22%,transparent)}
 .cl.them{flex-direction:row-reverse}
@@ -290,6 +289,55 @@ main{max-width:880px;margin:auto;padding:20px max(4vw,14px) 60px}
 .react{width:48px;height:48px;border:2px solid var(--ink);border-radius:50%;overflow:hidden;display:inline-grid;place-items:center}
 .react:empty{display:none}.react svg{width:48px;height:48px}
 .cl .mt .ib{width:36px;height:36px;border-radius:10px}
+/* ---- הנפשות הסצנה ---- */
+.scene svg *{transform-box:fill-box}
+.scene .pp{animation:breathe 3.4s ease-in-out infinite;transform-origin:50% 100%}
+@keyframes breathe{50%{transform:translateY(-1.6px) scaleY(1.012)}}
+.scene .eyes{animation:blink 4.6s infinite;transform-origin:center}
+@keyframes blink{0%,93%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+.scene .mood-talk .hd{animation:nod .55s ease-in-out infinite;transform-origin:50% 90%}
+@keyframes nod{50%{transform:rotate(-3deg) translateY(1px)}}
+.mouth{animation:yap .2s ease-in-out infinite alternate;transform-origin:center}
+@keyframes yap{to{transform:scaleY(.25)}}
+.scene .mood-happy{animation:hop .45s ease-out 2}
+@keyframes hop{40%{transform:translateY(-9px)}}
+.scene .mood-confused .hd{animation:tilt .5s ease-out forwards;transform-origin:50% 90%}
+@keyframes tilt{to{transform:rotate(9deg)}}
+.scene .mood-think .hd{animation:tilt2 .6s ease-out forwards;transform-origin:50% 90%}
+@keyframes tilt2{to{transform:rotate(-6deg) translateY(-1px)}}
+.qm,.spark{animation:popin .35s cubic-bezier(.2,1.8,.4,1) both;transform-origin:center}
+@keyframes popin{from{transform:scale(0)}}
+.scene .fly{animation:fly 9s linear infinite}
+@keyframes fly{0%{transform:translate(-60px,14px)}100%{transform:translate(150px,-10px)}}
+.scene .cloud{animation:drift 14s linear infinite}
+@keyframes drift{0%{transform:translateX(90px)}100%{transform:translateX(-60px)}}
+.scene .sun{animation:glow 3s ease-in-out infinite;transform-origin:center}
+@keyframes glow{50%{transform:scale(1.15)}}
+.scene .ring path{animation:ring 1.4s ease-out infinite;opacity:0}
+.scene .ring path:nth-child(2){animation-delay:.25s}
+@keyframes ring{20%{opacity:.7}100%{opacity:0}}
+.scene .pop{animation:pack 6s ease-in-out infinite;transform-origin:50% 100%}
+.scene .p2{animation-delay:.4s}.scene .p3{animation-delay:.8s}
+@keyframes pack{0%,70%,100%{transform:none}78%{transform:translateY(-10px)}86%{transform:none}}
+.scene .lid{animation:lid 6s ease-in-out infinite;transform-origin:50% 100%}
+@keyframes lid{0%,70%,100%{transform:none}80%{transform:rotate(-4deg)}}
+.scene .blinkt{animation:blinkt 1.6s steps(1) infinite}
+@keyframes blinkt{50%{opacity:.15}}
+.scene .scan{animation:scan 3.5s linear infinite}
+@keyframes scan{from{transform:translateY(0)}to{transform:translateY(55px)}}
+.scene .walker{animation:walk 11s linear infinite}
+@keyframes walk{0%{transform:translateX(380px)}100%{transform:translateX(-40px)}}
+.scene .bag{animation:bag 5s ease-in-out infinite;transform-origin:50% 100%}
+@keyframes bag{0%,80%,100%{transform:none}86%{transform:translateY(-4px)}92%{transform:none}}
+.scene .kg{animation:blinkt 5s steps(1) infinite}
+.scene .wave-arm{animation:wave 5s ease-in-out infinite;transform-origin:100% 100%}
+@keyframes wave{0%,85%,100%{transform:none}90%{transform:rotate(-8deg)}95%{transform:rotate(4deg)}}
+.sbub{position:absolute;width:max-content;max-width:46%;padding:6px 10px;font-size:13px;line-height:1.3;border:2px solid #2a2420;border-radius:14px;background:#fff;color:#1e2235;box-shadow:2px 2px 0 #2a2420;animation:bub .35s cubic-bezier(.2,1.6,.4,1) both;z-index:2;font-weight:500}
+.sbub.talk::after{content:"";position:absolute;bottom:-9px;inset-inline-start:22px;border:8px solid transparent;border-top-color:#2a2420;border-bottom:0}
+.sbub.talk.you::after{inset-inline-start:auto;inset-inline-end:22px}
+.sbub.think{background:#f1ecff;color:#2a2340;border:2px dashed #6b4a9a;border-radius:20px;box-shadow:none;direction:rtl}
+@keyframes bub{from{transform:scale(.3) translateY(10px);opacity:0}}
+@media(max-width:420px){.sbub{font-size:11.5px;padding:4px 8px;max-width:52%}}
 .flash{position:fixed;inset-inline:0;bottom:18px;margin:auto;width:max-content;max-width:92vw;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none}
 .flash.on{opacity:1}
 </style>

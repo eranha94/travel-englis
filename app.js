@@ -81,6 +81,8 @@ const BADGES = [
   ['ai1', 'שוברים את הקרח', 'השיחה הראשונה עם דמות AI', () => S.aiChats >= 1],
   ['ai10', 'מדברים חופשי', '10 שיחות עם דמויות AI', () => S.aiChats >= 10],
   ['explorer', 'מטיילים בכל העולם', 'התחלתם ללמוד בכל התרחישים', () => SC.every(x => x.phrases.some((_, i) => S.cards[x.id + '.' + i]))],
+  ['call1', 'שיחת טלפון ראשונה', 'שיחה קולית מלאה עם דמות AI', () => (S.calls || 0) >= 1],
+  ['call10', 'מדברים בלי לחשוב', '10 שיחות קוליות', () => (S.calls || 0) >= 10],
   ['xp1000', '1,000 נקודות', 'צברתם 1,000 נקודות', () => S.xp >= 1000]
 ];
 function checkBadges() {
@@ -162,12 +164,14 @@ function listen(h) {
   const committed = []; let sessionText = '', stopped = false, ended = false, r = null, silenceT, hardT;
   const full = () => (committed.join(' ') + ' ' + sessionText).replace(/\s+/g, ' ').trim();
   const stop = () => { if (stopped) return; stopped = true; clearTimeout(silenceT); clearTimeout(hardT); try { r && r.stop() } catch (e) { finish(); } };
-  const finish = () => { if (ended) return; ended = true; clearTimeout(silenceT); clearTimeout(hardT); h.onEnd(full()); };
+  const confs = [];
+  const finish = () => { if (ended) return; ended = true; clearTimeout(silenceT); clearTimeout(hardT); h.onEnd(full(), false, confs.length ? confs.reduce((a, b) => a + b, 0) / confs.length : null); };
   const arm = ms => { clearTimeout(silenceT); silenceT = setTimeout(stop, ms); };
   function startOne() {
     r = new NativeSR();
     r.lang = 'en-US'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
-    r.onresult = e => { let t = ''; for (const x of e.results) t += x[0].transcript; sessionText = t; h.onPartial(full()); arm(3500); };
+    let seen = 0;
+    r.onresult = e => { let t = ''; for (let k = 0; k < e.results.length; k++) { const x = e.results[k]; t += x[0].transcript; if (x.isFinal && k >= seen) { seen = k + 1; if (x[0].confidence > 0) confs.push(x[0].confidence); } } sessionText = t; h.onPartial(full()); arm(3500); };
     r.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { nativeBlocked = true; stopped = true; flash('אין גישה למיקרופון. אפשר להקליד במקום.'); } };
     r.onend = () => {
       if (sessionText) { committed.push(sessionText); sessionText = ''; }
@@ -240,7 +244,7 @@ function flash(t) { const f = $('#flash'); f.textContent = t; f.classList.add('o
 /* ---------- מסכים ---------- */
 let cur = {};
 function route() {
-  stopSpeak(); cur = {};
+  stopSpeak(); if (cur.cleanup) try { cur.cleanup() } catch (e) {} cur = {};
   drawWho();
   if (HOSTED && !(window.Cloud && Cloud.ready)) { view.innerHTML = '<p class="muted">טוען…</p>'; return; }
   if (authMode() && !Cloud.user) return renderAuth();
@@ -514,9 +518,11 @@ function renderScenario(sc) {
     const lv = S.level || 1;
     pane.innerHTML = `<p class="muted" style="margin-top:0">משחק תפקידים: ה-AI הוא <b>${esc(roleHe(sc))}</b>. דברו או הקלידו באנגלית. אחרי כל משפט שלכם תקבלו ניסוח טבעי יותר והסבר קצר בעברית. הרמה מותאמת ל: ${LEVELS[lv]}.</p>
       <div class="chat" id="log"></div>
-      <div class="row" id="startRow"><button class="btn acc" id="start">${ic('chat')} להתחיל שיחה</button></div>
+      <div class="row" id="startRow"><button class="btn acc" id="start">${ic('chat')} שיחה בכתב ובדיבור</button>${canListen() ? `<button class="btn pri" id="call">${ic('phone')} שיחה קולית מלאה</button>` : ''}</div>
+      ${canListen() ? '<p class="muted small" id="callNote">בשיחה קולית מדברים בלבד, כמו בטלפון. התיקונים והמשוב מגיעים בסוף, כדי לא לקטוע אתכם.</p>' : ''}
       <div class="sticky" id="composer" hidden><div id="sb"></div><div class="row" style="margin-top:8px"><button class="btn" id="hint">רמז: מה אפשר להגיד?</button><button class="btn" id="end">סיום ומשוב</button></div></div>`;
     const logEl = $('#log');
+    const cb = $('#call'); if (cb) cb.onclick = () => callMode(sc);
     const add = html => { logEl.insertAdjacentHTML('beforeend', html); logEl.lastElementChild.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return logEl.lastElementChild; };
     const transcript = () => log.map(m => (m.who === 'ai' ? 'CHARACTER: ' : 'LEARNER: ') + m.text).join('\n');
     const base = `You are role-playing ${sc.role} in a short spoken English practice scene for a Hebrew-speaking traveler. Learner level: ${CEFR[lv]}. Stay in character, keep each reply to 1-3 short sentences, ask a question that moves the scene forward, and never switch to Hebrew in "reply".`;
@@ -582,6 +588,130 @@ function renderScenario(sc) {
   }
   shell();
 }
+/* ---------- שיחה קולית מלאה ---------- */
+function callMode(sc) {
+  const lv = S.level || 1, log = [], turns = [];
+  let active = true, sess = null, state = 'thinking', showText = false, t0 = Date.now(), timer, usedTap = false;
+  const base = `You are role-playing ${sc.role} in a spoken, phone-call-like English practice scene with a Hebrew-speaking traveler. Learner level: ${CEFR[lv]}. Stay in character. Speak naturally but keep each reply to 1-2 short sentences, and end with a question or prompt that keeps the scene going. No lists, emojis or stage directions.`;
+  const transcript = () => log.map(m => (m.who === 'ai' ? 'CHARACTER: ' : 'LEARNER: ') + m.text).join('\n');
+  view.innerHTML = `<div class="call" data-state="thinking">
+    <div class="call-top"><span class="muted small">שיחה קולית · ${esc(sc.he)}</span><span id="clock" class="small">0:00</span></div>
+    <div class="avatar"><span class="ring"></span><span class="face">${ic(sc.icon)}</span></div>
+    <h2 class="who">${esc(roleHe(sc))}</h2>
+    <p class="status" id="st">מתחבר…</p>
+    <div class="cap" id="cap" hidden></div>
+    <div class="you" id="you"></div>
+    <div class="call-ctl">
+      <button class="ib big" id="txt" aria-label="הצגת טקסט">Aa</button>
+      <button class="talk" id="talk" aria-label="דברו">${ic('mic')}</button>
+      <button class="ib big" id="help" aria-label="רמז">?</button>
+    </div>
+    <button class="btn end" id="hang">סיום שיחה</button>
+  </div>`;
+  const el = view.querySelector('.call'), st = $('#st'), capEl = $('#cap'), youEl = $('#you'), talk = $('#talk');
+  const set = (s, msg) => { state = s; el.dataset.state = s; st.textContent = msg; };
+  timer = setInterval(() => { const sec = Math.floor((Date.now() - t0) / 1000); $('#clock').textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }, 1000);
+  cur.cleanup = () => { active = false; clearInterval(timer); try { sess && sess.stop() } catch (e) {} stopSpeak(); };
+
+  async function aiTurn() {
+    set('thinking', 'חושב…');
+    const raw = await askAI(`${base}\n\nConversation so far:\n${transcript() || '(none yet — open the scene with a natural greeting)'}\n\nReturn ONLY a JSON object: {"reply": "your next spoken line in character", "reply_he": "Hebrew translation of reply", "better": "a more natural English version of the learner's LAST message, or empty string if it was natural or there is none", "note_he": "one short Hebrew sentence on the main mistake, or empty string"}`);
+    let j; try { j = parseJSON(raw) } catch (e) { j = null }
+    if (!j || !j.reply) j = { reply: String(raw || '').trim(), reply_he: '', better: '', note_he: '' };
+    return j;
+  }
+  async function step() {
+    if (!active) return;
+    let j;
+    try { j = await aiTurn(); } catch (e) {
+      if (!active) return;
+      set('idle', e && e.code === 'rate_limited' ? 'הגעתם למכסה היומית. נסו שוב מחר.' : 'בעיה בחיבור. לחצו על המיקרופון כדי לנסות שוב.');
+      talk.onclick = () => { if (state === 'idle') step(); }; return;
+    }
+    if (!active) return;
+    const last = turns[turns.length - 1];
+    if (last && !last.better && (j.better || j.note_he)) { last.better = j.better || ''; last.note = j.note_he || ''; }
+    log.push({ who: 'ai', text: j.reply });
+    capEl.textContent = j.reply + (j.reply_he ? '\n' + j.reply_he : ''); capEl.hidden = !showText;
+    youEl.textContent = '';
+    set('speaking', 'מדבר…');
+    await speak(j.reply);
+    if (!active) return;
+    startListening(true);
+  }
+  function startListening(auto) {
+    if (!active) return;
+    if (auto && (cap.dict || usedTap)) { set('tap', 'התור שלכם — לחצו על המיקרופון ודברו'); return; }
+    set('listening', 'מקשיב… אפשר לעצור לחשוב');
+    const heard = Date.now();
+    try {
+      sess = listen({
+        onPartial: t => { youEl.textContent = t; },
+        onEnd: (t, failed, conf) => {
+          sess = null; if (!active) return;
+          t = (t || '').trim();
+          if (!t) { if (failed) usedTap = true; set('tap', failed ? 'לחצו על המיקרופון כדי לדבר' : 'לא שמענו. לחצו על המיקרופון ונסו שוב'); return; }
+          youEl.textContent = t;
+          if (!turns.length) { S.aiChats = (S.aiChats || 0) + 1; S.calls = (S.calls || 0) + 1; }
+          turns.push({ text: t, conf, words: t.split(/\s+/).length, wait: Math.round((Date.now() - heard) / 1000), better: '', note: '' });
+          log.push({ who: 'me', text: t }); activity();
+          step();
+        }
+      });
+    } catch (e) { usedTap = true; set('tap', 'לחצו על המיקרופון כדי לדבר'); }
+  }
+  talk.onclick = () => {
+    if (state === 'listening' && sess) { sess.stop(); return; }
+    if (state === 'speaking') { stopSpeak(); return; }
+    if (state === 'tap') startListening(false);
+  };
+  $('#txt').onclick = () => { showText = !showText; capEl.hidden = !showText; $('#txt').classList.toggle('on', showText); };
+  $('#help').onclick = async () => {
+    if (state === 'thinking') return;
+    const hb = $('#help'); hb.disabled = true;
+    try {
+      const raw = await askAI(`${base}\n\nConversation so far:\n${transcript()}\n\nSuggest one short, natural thing the LEARNER could say next. Return ONLY JSON: {"en":"...","he":"Hebrew translation"}`);
+      const j = parseJSON(raw); if (j && j.en) { capEl.hidden = false; capEl.textContent = 'אפשר להגיד: ' + j.en + (j.he ? '\n' + j.he : ''); }
+    } catch (e) { flash('לא הצלחנו להביא רמז'); }
+    hb.disabled = false;
+  };
+  $('#hang').onclick = () => { const dur = Math.round((Date.now() - t0) / 1000); cur.cleanup(); cur.cleanup = null; callSummary(sc, lv, log, turns, dur); };
+  step();
+}
+async function callSummary(sc, lv, log, turns, dur) {
+  if (!turns.length) { location.hash = '#s-' + sc.id; route(); return; }
+  const words = turns.reduce((a, t) => a + t.words, 0), confs = turns.map(t => t.conf).filter(c => c != null);
+  const clarity = confs.length ? Math.round(confs.reduce((a, b) => a + b, 0) / confs.length * 100) : null;
+  const avgWords = Math.round(words / turns.length * 10) / 10;
+  const fixes = turns.filter(t => t.better);
+  activity(3); checkBadges(); save();
+  view.innerHTML = `<a class="back" href="#s-${sc.id}">${ic('back')} חזרה ל${esc(sc.he)}</a>
+    <div class="qcard" style="margin-top:6px"><span class="muted small">סיכום שיחה קולית · ${esc(roleHe(sc))}</span><h2>כל הכבוד על השיחה!</h2>
+      <div class="fields" style="border:0;padding:0">
+        <div><span>משך</span><b>${Math.floor(dur / 60)}:${String(dur % 60).padStart(2, '0')}</b></div>
+        <div><span>משפטים שלכם</span><b>${turns.length}</b></div>
+        <div><span>מילים למשפט</span><b>${avgWords}</b></div>
+        <div><span>בהירות דיבור</span><b>${clarity == null ? '—' : clarity + '%'}</b></div>
+      </div>
+      <p class="muted small">"בהירות דיבור" היא עד כמה זיהוי הדיבור היה בטוח במה שאמרתם. זה מדד גס להגייה, לא ציון מדויק.</p></div>
+    ${fixes.length ? `<section class="sec"><h2>ניסוחים טבעיים יותר</h2><div class="chat" id="fx"></div></section>` : ''}
+    <section class="sec note"><b>משוב מהמורה</b><div id="fb" style="white-space:pre-wrap;margin-top:6px" class="muted">מכין משוב…</div></section>
+    <section class="sec row"><button class="btn pri" id="again">${ic('phone')} עוד שיחה</button><a class="btn" href="#s-${sc.id}">חזרה לתרחיש</a></section>`;
+  const fx = $('#fx');
+  if (fx) fixes.forEach(t => {
+    const d = document.createElement('div'); d.className = 'note';
+    d.innerHTML = `<div class="muted small">אמרתם:</div><div class="en" style="text-align:left"></div><div class="small" style="margin-top:6px">טבעי יותר:</div><div class="en" style="text-align:left;font-weight:500"></div><div class="small muted nt"></div><button class="ib" style="margin-top:6px" aria-label="השמעה">${ic('speaker')}</button>`;
+    const e = d.querySelectorAll('.en'); e[0].textContent = t.text; e[1].textContent = t.better; d.querySelector('.nt').textContent = t.note || '';
+    d.querySelector('button').onclick = () => speak(t.better); fx.appendChild(d);
+  });
+  $('#again').onclick = () => callMode(sc);
+  try {
+    const stats = `turns: ${turns.length}, avg words per turn: ${avgWords}, speech-recognition confidence: ${clarity == null ? 'unknown' : clarity + '%'}, seconds to answer per turn: ${turns.map(t => t.wait).join(', ')}`;
+    const raw = await askAI(`A Hebrew-speaking learner (${CEFR[lv]}) just finished a SPOKEN role-play (${sc.en}). Their lines were captured by speech recognition, so ignore punctuation and capitalization.\nStats: ${stats}\nTranscript:\n${log.map(m => (m.who === 'ai' ? 'CHARACTER: ' : 'LEARNER: ') + m.text).join('\n')}\n\nWrite short, encouraging spoken-skills feedback IN HEBREW: 1) fluency (sentence length, hesitation), 2) clarity, and if the recognized text suggests a mispronounced word (a wrong but similar-sounding word), mention it, 3) one concrete tip for next time. Plain text, no markdown symbols, max 110 words.`);
+    const fb = $('#fb'); if (fb) { fb.classList.remove('muted'); fb.textContent = String(raw).trim(); }
+  } catch (e) { const fb = $('#fb'); if (fb) fb.textContent = 'לא הצלחנו להכין משוב הפעם.'; }
+}
+
 function roleHe(sc) {
   return { airport: 'פקיד ביקורת גבולות / דלפק צ׳ק-אין', hotel: 'פקידת קבלה במלון', restaurant: 'מלצר', transport: 'נהג מונית / קופאי ברכבת', directions: 'מקומי ברחוב', shopping: 'מוכר בשוק', emergency: 'רוקחת / שוטר', smalltalk: 'מטייל אחר בהוסטל', carrental: 'נציג השכרת רכב', sightseeing: 'קופאי במוזיאון / מדריך', money: 'פקיד בנק / חלפן', connect: 'מוכר בחנות סלולר', activities: 'נציג טיולים מאורגנים' }[sc.id] || 'דמות מקומית';
 }

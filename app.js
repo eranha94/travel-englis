@@ -57,6 +57,46 @@ const save = () => {
     cloudT = setTimeout(() => Cloud.save(S).catch(e => console.warn('cloud save', e)), 1200);
   }
 };
+/* ---------- לשון פנייה לפי מגדר ---------- */
+const heb = t => (S.gender === 'f' && window.FEM && window.FEM[t]) || t;
+const G = (m, f) => S.gender === 'f' ? f : m;
+// הטקסטים באפליקציה כתובים ברבים ("אתם"). כשנבחר מגדר, ממירים אותם ליחיד/ה, חוץ מתוכן לימודי (אנגלית, ביטויים ודיאלוגים).
+const G_MAP = {
+  'אתם': ['אתה', 'את'], 'לכם': ['לך', 'לך'], 'שלכם': ['שלך', 'שלך'], 'אתכם': ['אותך', 'אותך'], 'בשבילכם': ['בשבילך', 'בשבילך'],
+  'אמרו': ['אמור', 'אמרי'], 'אמרתם': ['אמרת', 'אמרת'], 'בדקו': ['בדוק', 'בדקי'], 'דברו': ['דבר', 'דברי'], 'האזינו': ['האזן', 'האזיני'],
+  'הגעתם': ['הגעת', 'הגעת'], 'היכנסו': ['היכנס', 'היכנסי'], 'הפעילו': ['הפעל', 'הפעילי'], 'הקלידו': ['הקלד', 'הקלידי'], 'השלמתם': ['השלמת', 'השלמת'],
+  'התחברו': ['התחבר', 'התחברי'], 'התחלתם': ['התחלת', 'התחלת'], 'זוכרים': ['זוכר', 'זוכרת'], 'חושבים': ['חושב', 'חושבת'], 'חזרו': ['חזור', 'חזרי'],
+  'חזרתם': ['חזרת', 'חזרת'], 'חכו': ['חכה', 'חכי'], 'יודעים': ['יודע', 'יודעת'], 'לחצו': ['לחץ', 'לחצי'], 'למדתם': ['למדת', 'למדת'],
+  'מאזינים': ['מאזין', 'מאזינה'], 'מסתדרים': ['מסתדר', 'מסתדרת'], 'נסו': ['נסה', 'נסי'], 'ספרו': ['ספר', 'ספרי'], 'עמדתם': ['עמדת', 'עמדת'],
+  'עניתם': ['ענית', 'ענית'], 'פתחו': ['פתח', 'פתחי'], 'צברתם': ['צברת', 'צברת'], 'קבלו': ['קבל', 'קבלי'], 'קראו': ['קרא', 'קראי'], 'רוצים': ['רוצה', 'רוצה'],
+  'סיימתם': ['סיימת', 'סיימת'], 'שחקו': ['שחק', 'שחקי'], 'שימו': ['שים', 'שימי'], 'עצרתם': ['עצרת', 'עצרת'], 'תגידו': ['תגיד', 'תגידי'],
+  'תכננתם': ['תכננת', 'תכננת'], 'תקבלו': ['תקבל', 'תקבלי'], 'תרגלו': ['תרגל', 'תרגלי'], 'תרגלתם': ['תרגלת', 'תרגלת'], 'תסיימו': ['תסיים', 'תסיימי'],
+  'קיבלתם': ['קיבלת', 'קיבלת'], 'תוכלו': ['תוכל', 'תוכלי'], 'מוכנים': ['מוכן', 'מוכנה'], 'תראו': ['תראה', 'תראי'], 'חזרתם': ['חזרת', 'חזרת'],
+  'מרגישים': ['מרגיש', 'מרגישה'], 'בטוחים': ['בטוח', 'בטוחה'], 'נתקעים': ['נתקע', 'נתקעת'], 'רשומים': ['רשום', 'רשומה']
+};
+const G_PHRASE = [['ברוכים השבים', ['ברוך השב', 'ברוכה השבה']], ['המטייל/ת שלנו', ['המטייל שלנו', 'המטיילת שלנו']], ['מטייל/ת', ['מטייל', 'מטיילת']]];
+const G_SKIP = '.en,.he,.thought,.sbub,.speech,[data-raw],script,style,textarea';
+function gText(t) {
+  const gi = S.gender === 'f' ? 1 : 0;
+  for (const [a, b] of G_PHRASE) if (t.includes(a)) t = t.split(a).join(b[gi]);
+  return t.replace(/[\u05D0-\u05EA]+/g, w => {
+    if (G_MAP[w]) return G_MAP[w][gi];
+    for (const pre of ['וכש', 'כש', 'ו', 'ש']) if (w.startsWith(pre) && G_MAP[w.slice(pre.length)]) return pre + G_MAP[w.slice(pre.length)][gi];
+    return w;
+  });
+}
+function gFix(root) {
+  if (!S.gender || !root) return;
+  if (root.nodeType === 3) { const el = root.parentElement; if (el && !el.closest(G_SKIP)) { const v = gText(root.nodeValue); if (v !== root.nodeValue) root.nodeValue = v; } return; }
+  if (root.nodeType !== 1 || root.closest(G_SKIP)) return;
+  const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); const list = []; let n;
+  while ((n = tw.nextNode())) list.push(n);
+  for (const t of list) { const el = t.parentElement; if (!el || el.closest(G_SKIP)) continue; const v = gText(t.nodeValue); if (v !== t.nodeValue) t.nodeValue = v; }
+  root.querySelectorAll('[placeholder],[aria-label]').forEach(e => { for (const a of ['placeholder', 'aria-label']) { const v = e.getAttribute(a); if (v) { const w = gText(v); if (w !== v) e.setAttribute(a, w); } } });
+}
+new MutationObserver(ms => { if (!S.gender) return; for (const m of ms) m.addedNodes.forEach(gFix); }).observe(document.body, { childList: true, subtree: true });
+function setGender(g) { S.gender = g; S.avatar = g; save(); gFix(document.body); }
+
 const dstr = d => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
 function activity(n = 1) {
   const t = dstr(new Date());
@@ -265,6 +305,7 @@ function resultHtml(target, said) {
 
 const aiAvailable = () => !!(cap.sample || (CFG.aiEndpoint && location.protocol.startsWith('http') && !window.claude));
 async function askAI(prompt) {
+  if (S.gender) prompt += `\n\nThe learner is ${S.gender === 'f' ? 'a woman' : 'a man'}: whenever you write Hebrew to or about the learner, use ${S.gender === 'f' ? 'feminine' : 'masculine'} singular forms.`;
   if (cap.sample) { const r = await cap.sample(prompt, { cache: false, modelTier: 'quick' }); return r.text; }
   const headers = { 'Content-Type': 'application/json' };
   if (authMode() && Cloud.user) headers.Authorization = 'Bearer ' + await Cloud.token();
@@ -320,6 +361,7 @@ addEventListener('cloud-auth', async () => {
     // משתמש קיים: ההתקדמות מהענן. משתמש חדש: ממשיכים מההתקדמות שכבר יש בדפדפן הזה (אם היא לא של משתמש אחר)
     if (remote) S = fresh(remote);
     else if (mine && mine !== uid) S = fresh();
+    if (pendingGender && !S.gender) { S.gender = pendingGender; S.avatar = pendingGender; }
     cloudUid = uid;
     try { localStorage.setItem(KEY + '-owner', JSON.stringify(uid)); } catch (e) {}
     save();
@@ -336,6 +378,7 @@ const AUTH_ERR = {
   'auth/invalid-email': 'כתובת המייל לא תקינה.', 'auth/missing-password': 'צריך להזין סיסמה.', 'auth/missing-email': 'צריך להזין מייל.',
   'auth/too-many-requests': 'יותר מדי ניסיונות. נסו שוב בעוד כמה דקות.', 'auth/network-request-failed': 'אין חיבור לאינטרנט.'
 };
+let pendingGender = null;
 function renderAuth() {
   let mode = 'in';
   const draw = (msg = '', ok = false) => {
@@ -345,7 +388,8 @@ function renderAuth() {
         <h1 style="font-size:clamp(28px,5vw,40px);margin:6px 0 4px">${mode === 'up' ? 'פותחים חשבון' : mode === 'reset' ? 'איפוס סיסמה' : 'ברוכים השבים'}</h1>
         <p class="muted" style="margin:0 0 16px">${mode === 'up' ? 'ההתקדמות שלכם תישמר בחשבון, בכל מכשיר.' : mode === 'reset' ? 'נשלח לכם מייל עם קישור לבחירת סיסמה חדשה.' : 'התחברו כדי להמשיך מאיפה שעצרתם.'}</p>
         <form id="af" novalidate>
-          ${mode === 'up' ? '<label>שם<input name="name" autocomplete="name" maxlength="40"></label>' : ''}
+          ${mode === 'up' ? `<label>שם<input name="name" autocomplete="name" maxlength="40"></label>
+            <div><b style="font-size:15px">איך לפנות אליך?</b><div class="row" style="margin-top:6px"><button type="button" class="chip ${pendingGender === 'm' ? 'on' : ''}" data-g="m">מטייל (לשון זכר)</button><button type="button" class="chip ${pendingGender === 'f' ? 'on' : ''}" data-g="f">מטיילת (לשון נקבה)</button></div></div>` : ''}
           <label>מייל<input name="email" type="email" inputmode="email" autocomplete="email" dir="ltr" required></label>
           ${mode !== 'reset' ? `<label>סיסמה<input name="pass" type="password" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}" dir="ltr" minlength="6" required></label>` : ''}
           <p class="amsg ${ok ? 'ok' : ''}" role="alert">${esc(msg)}</p>
@@ -358,6 +402,7 @@ function renderAuth() {
       <div class="stub"><div><span class="small">יעד</span><div class="big" dir="ltr">ENG</div></div><span class="small">כל ההתקדמות נשמרת בחשבון</span></div>
     </section>`;
     view.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mode = b.dataset.m; draw(); });
+    view.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { pendingGender = b.dataset.g; view.querySelectorAll('[data-g]').forEach(x => x.classList.toggle('on', x === b)); });
     const f = $('#af');
     f.onsubmit = async e => {
       e.preventDefault();
@@ -365,6 +410,7 @@ function renderAuth() {
       btn.disabled = true;
       try {
         if (mode === 'reset') { await Cloud.reset((d.email || '').trim()); draw('שלחנו קישור לאיפוס. בדקו גם בתיקיית הספאם.', true); mode = 'in'; return; }
+        if (mode === 'up' && !pendingGender) { btn.disabled = false; f.querySelector('.amsg').textContent = 'בחרו איך לפנות אליכם.'; return; }
         if (mode === 'up') await Cloud.signUp((d.name || '').trim(), (d.email || '').trim(), d.pass || '');
         else await Cloud.signIn((d.email || '').trim(), d.pass || '');
       } catch (err) {
@@ -408,6 +454,7 @@ function renderHome() {
       <div><span>חותמות</span><b>${done}/${STATIONS.length}</b></div>
     </div>
   </section>
+  ${S.gender ? '' : `<div class="note row" style="margin-top:14px;justify-content:space-between"><b>איך לפנות אליך?</b><span class="row"><button class="chip" data-sg="m">מטייל (לשון זכר)</button><button class="chip" data-sg="f">מטיילת (לשון נקבה)</button></span></div>`}
   ${S.level ? '' : `<div class="note" style="margin-top:14px"><b>לפני שיוצאים:</b> מבחן מיון קצר (12 שאלות, כ-3 דקות) יתאים את המסע לרמה שלכם. <div class="row" style="margin-top:10px"><a class="btn acc" href="#test">למבחן המיון</a></div></div>`}
   ${ns ? nextCard(ns) : `<section class="next"><div class="next-ill"><span class="stampc">${ic('check')}</span></div><div class="next-body"><span class="small">המסע הושלם</span><h2>יש לכם חותמת בכל התחנות!</h2><p>ממשיכים בחזרה היומית ובשיחות קוליות כדי לשמור על הכול טרי.</p></div></section>`}
   <div class="duo">
@@ -418,6 +465,7 @@ function renderHome() {
   <section class="sec"><h2>מפת המסע</h2><p class="muted" style="margin:2px 0 14px">מהאריזה בבית ועד החזרה הביתה. כל תחנה שמסיימים מקבלת חותמת בדרכון ופותחת את הבאה.</p>${journeyMap()}</section>
   <a class="dest sosl" href="#s-emergency"><span class="ico">${ic('cross')}</span><span style="flex:1"><b>בעיות ומצבי חירום</b><span class="muted small">תחנה שפתוחה תמיד · <span class="lnk">שלף חירום מהיר</span></span></span></a>
   <p class="foot muted small"><a href="#method">איך השיטה עובדת</a> · <a href="#test">מבחן מיון</a> · <a href="#sos">שלף חירום</a></p>`;
+  view.querySelectorAll('[data-sg]').forEach(b => b.onclick = () => { setGender(b.dataset.sg); renderHome(); });
   view.querySelector('.sosl .lnk').onclick = e => { e.preventDefault(); location.hash = '#sos'; };
   view.querySelectorAll('.jn.lock').forEach(a => a.onclick = e => { e.preventDefault(); const k = STATIONS.findIndex(x => x.id === a.dataset.id); flash('התחנה תיפתח אחרי שתסיימו את "' + STATIONS[k - 1].he + '"'); });
 }
@@ -457,7 +505,7 @@ function renderTest() {
     const isHe = /[֐-׿]/.test(text);
     view.innerHTML = `<div class="qcard"><div class="row" style="justify-content:space-between"><span class="muted">שאלה ${q + 1} מתוך ${PT.length}</span><a class="back" href="#home">יציאה</a></div><div class="bar"><i style="width:${q / PT.length * 100}%"></i></div>
       <h2 ${isHe ? '' : 'class="en" style="text-align:left"'}>${esc(text)}</h2>
-      <div class="opts">${opts.map((o, i) => `<button class="btn" data-i="${i}"><span ${/[֐-׿]/.test(o) ? '' : 'class="en"'}>${esc(o)}</span></button>`).join('')}</div></div>`;
+      <div class="opts">${opts.map((o, i) => `<button class="btn" data-i="${i}"><span ${/[֐-׿]/.test(o) ? '' : 'class="en"'}>${esc(heb(o))}</span></button>`).join('')}</div></div>`;
     view.querySelectorAll('.opts .btn').forEach(b => b.onclick = () => {
       const i = +b.dataset.i;
       view.querySelectorAll('.opts .btn').forEach(x => x.disabled = true);
@@ -503,20 +551,20 @@ function renderScenario(sc) {
     const st = stState(sc), nx = STATIONS[pos + 1];
     view.innerHTML = `<a class="back" href="#home">${ic('back')} למפת המסע</a>
       <div class="st-head"><span class="stampc">${ic(sc.icon)}</span><div><span class="small muted">${pos >= 0 ? 'תחנה ' + (pos + 1) + ' · ' : ''}${esc(chapterOf(sc.id))}</span><h1>${sc.he}</h1><span class="en muted">${sc.en}</span></div></div>
-      ${comic ? `<figure class="scene" id="scene">${ILLU.scene(sc.id, S.avatar || 'm', {})}${STORY[sc.id] ? `<figcaption class="caption">${esc(STORY[sc.id])}</figcaption>` : ''}</figure>
-        ${S.avatar ? '' : `<div class="note row" style="justify-content:space-between;margin-bottom:12px"><b>מי יוצא למסע?</b><span class="row"><button class="chip" data-av="m">מטייל</button><button class="chip" data-av="f">מטיילת</button></span></div>`}`
+      ${comic ? `<figure class="scene" id="scene">${ILLU.scene(sc.id, S.avatar || S.gender || 'm', {})}${STORY[sc.id] ? `<figcaption class="caption">${esc(STORY[sc.id])}</figcaption>` : ''}</figure>
+        ${S.avatar || S.gender ? '' : `<div class="note row" style="justify-content:space-between;margin-bottom:12px"><b>מי יוצא למסע?</b><span class="row"><button class="chip" data-av="m">מטייל</button><button class="chip" data-av="f">מטיילת</button></span></div>`}`
         : STORY[sc.id] ? `<p class="story">${esc(STORY[sc.id])}</p>` : ''}
       <div class="tabs" role="tablist">${[['phrases', '1 · ביטויים', st.learned >= st.total], ['dialog', '2 · דיאלוג', st.dlg], ['ai', '3 · שיחה עם הדמות', false]].map(([k, l, ok]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-t="${k}">${l}${ok ? ' ✓' : ''}</button>`).join('')}</div>
       <div id="pane"></div>
       ${stamped(sc) && pos >= 0 ? `<div class="note sec row" style="justify-content:space-between"><span><b>יש לכם חותמת בתחנה הזאת.</b> ${nx ? 'התחנה הבאה: ' + esc(nx.he) : 'סיימתם את כל המסע!'}</span>${nx ? `<a class="btn pri" href="#s-${nx.id}">לתחנה הבאה</a>` : ''}</div>` : ''}`;
     view.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { stopSpeak(); tab = b.dataset.t; shell(); });
-    view.querySelectorAll('[data-av]').forEach(b => b.onclick = () => { S.avatar = b.dataset.av; save(); shell(); });
+    view.querySelectorAll('[data-av]').forEach(b => b.onclick = () => { setGender(b.dataset.av); shell(); });
     if (comic && !shell.intro) {
       shell.intro = true;
       const L0 = sc.dialogues[0].lines, first = L0.find(l => l[0] === 'them');
       const t1 = setTimeout(() => { if (first) setMood({ them: 'talk' }, { who: 'them', text: first[1] }); }, 900);
       const t2 = setTimeout(() => setMood({ them: 'neutral' }), 3200);
-      const t3 = setTimeout(() => { const y = L0.find(l => l[0] === 'you'); if (y) setMood({ you: 'think' }, { who: 'you', text: y[2], think: true }); }, 3600);
+      const t3 = setTimeout(() => { const y = L0.find(l => l[0] === 'you'); if (y) setMood({ you: 'think' }, { who: 'you', text: heb(y[2]), think: true }); }, 3600);
       const t4 = setTimeout(() => setMood({ you: 'neutral' }, null), 7600);
       cur.cleanup = () => [t1, t2, t3, t4].forEach(clearTimeout);
     }
@@ -533,7 +581,7 @@ function renderScenario(sc) {
       </div>
       ${list.map(({ p, i }) => {
         const id = sc.id + '.' + i, has = !!S.cards[id];
-        return `<div class="ph" data-id="${id}"><div class="row" style="justify-content:space-between"><span class="he">${esc(p[2])}</span><span class="lv">${LEVELS[p[0]]}</span></div>
+        return `<div class="ph" data-id="${id}"><div class="row" style="justify-content:space-between"><span class="he">${esc(heb(p[2]))}</span><span class="lv">${LEVELS[p[0]]}</span></div>
           <span class="en ${S.hideEn ? 'hidden-en' : ''}" lang="en" title="${S.hideEn ? 'לחצו כדי לגלות' : ''}">${esc(p[1])}</span>
           <div class="tools"><button class="ib" data-play aria-label="השמעה">${ic('speaker')}</button><button class="ib" data-slow aria-label="השמעה איטית">${ic('slow')}</button>
           <button class="btn" data-try>${ic('mic')} תרגול הגייה</button>
@@ -585,24 +633,24 @@ function renderScenario(sc) {
       pane.querySelectorAll('[data-pls]').forEach(b => b.onclick = () => speak(L[+b.dataset.pls][1], true));
     };
     const hi = k => pane.querySelectorAll('.chat > div').forEach((m, i) => m.classList.toggle('hl', i === k));
-    const av = S.avatar || 'm';
+    const av = S.avatar || S.gender || 'm';
     const tools = k => `<div class="mt"><button class="ib" data-pl="${k}" aria-label="השמעה">${ic('speaker')}</button><button class="ib" data-pls="${k}" aria-label="השמעה איטית">${ic('slow')}</button></div>`;
     const cbubble = (l, k) => l[0] === 'you'
-      ? `<div class="cl you"><span class="chead">${ILLU.head('you', sc.id, av, 'neutral')}</span><div class="cb"><div class="thought">${esc(l[2])}</div><div class="speech"><span class="en" lang="en">${esc(l[1])}</span></div>${tools(k)}</div></div>`
-      : `<div class="cl them"><span class="chead">${ILLU.head('them', sc.id, av, 'neutral')}</span><div class="cb"><div class="speech"><span class="en" lang="en">${esc(l[1])}</span><span class="he">${esc(l[2])}</span></div>${tools(k)}</div></div>`;
-    const bubble = (l, k) => comic ? cbubble(l, k) : `<div class="msg ${l[0]}"><span class="who">${l[0] === 'you' ? 'אתם' : 'הצד השני'}</span><span class="en" lang="en">${esc(l[1])}</span><span class="he">${esc(l[2])}</span><div class="mt"><button class="ib" data-pl="${k}" aria-label="השמעה">${ic('speaker')}</button><button class="ib" data-pls="${k}" aria-label="השמעה איטית">${ic('slow')}</button></div></div>`;
+      ? `<div class="cl you"><span class="chead">${ILLU.head('you', sc.id, av, 'neutral')}</span><div class="cb"><div class="thought">${esc(heb(l[2]))}</div><div class="speech"><span class="en" lang="en">${esc(l[1])}</span></div>${tools(k)}</div></div>`
+      : `<div class="cl them"><span class="chead">${ILLU.head('them', sc.id, av, 'neutral')}</span><div class="cb"><div class="speech"><span class="en" lang="en">${esc(l[1])}</span><span class="he">${esc(heb(l[2]))}</span></div>${tools(k)}</div></div>`;
+    const bubble = (l, k) => comic ? cbubble(l, k) : `<div class="msg ${l[0]}"><span class="who">${l[0] === 'you' ? 'אתם' : 'הצד השני'}</span><span class="en" lang="en">${esc(l[1])}</span><span class="he">${esc(heb(l[2]))}</span><div class="mt"><button class="ib" data-pl="${k}" aria-label="השמעה">${ic('speaker')}</button><button class="ib" data-pls="${k}" aria-label="השמעה איטית">${ic('slow')}</button></div></div>`;
     async function advance() {
       while (step < L.length && L[step][0] === 'them') { step++; draw(); if (comic) setMood({ them: 'talk', you: 'neutral' }, { who: 'them', text: L[step - 1][1] }); await speak(L[step - 1][1]); if (comic) setMood({ them: 'neutral' }); if (mode !== 'role') return; }
-      if (comic && step < L.length) setTimeout(() => setMood({ you: 'think' }, { who: 'you', text: L[step][2], think: true }), 500);
+      if (comic && step < L.length) setTimeout(() => setMood({ you: 'think' }, { who: 'you', text: heb(L[step][2]), think: true }), 500);
       if (step >= L.length) { $('#stage').innerHTML = `<div class="prompt"><b>סיימתם את הדיאלוג!</b> נסו עכשיו את אותו מצב בשיחה חופשית עם AI.<div class="row" style="margin-top:10px"><button class="btn pri" data-again>שוב</button><button class="btn acc" data-goai>לשיחה עם הדמות</button></div></div>`; const was = stamped(sc); S.dlg = S.dlg || {}; S.dlg[sc.id] = 1; activity(2); afterProgress(sc, was);
         $('#stage [data-again]').onclick = () => { step = 0; draw(); advance(); };
         $('#stage [data-goai]').onclick = () => { tab = 'ai'; shell(); }; return; }
       const line = L[step];
       $('#stage').innerHTML = comic
-        ? `<div class="prompt comic"><div class="cl you"><span class="chead">${ILLU.head('you', sc.id, av, 'neutral')}</span><div class="cb"><div class="thought big">${esc(line[2])}</div><div class="speech" data-sp hidden><span class="en" lang="en">${esc(line[1])}</span></div></div></div>
+        ? `<div class="prompt comic"><div class="cl you"><span class="chead">${ILLU.head('you', sc.id, av, 'neutral')}</span><div class="cb"><div class="thought big">${esc(heb(line[2]))}</div><div class="speech" data-sp hidden><span class="en" lang="en">${esc(line[1])}</span></div></div></div>
             <span class="muted small">אתם חושבים את זה בעברית. איך אומרים את זה באנגלית?</span><div data-say></div><div data-res></div>
             <div class="row" style="margin-top:10px"><span class="react" data-react></span><button class="btn" data-show>הצג תשובה</button><button class="btn pri" data-next hidden>המשך</button></div></div>`
-        : `<div class="prompt"><span class="muted small">התור שלכם — איך אומרים:</span><div style="font-size:19px;font-weight:500">${esc(line[2])}</div><div data-say></div><div data-res></div><div class="row" style="margin-top:10px"><button class="btn" data-show>הצג תשובה</button><button class="btn pri" data-next hidden>המשך</button></div></div>`;
+        : `<div class="prompt"><span class="muted small">התור שלכם — איך אומרים:</span><div style="font-size:19px;font-weight:500" data-raw>${esc(heb(line[2]))}</div><div data-say></div><div data-res></div><div class="row" style="margin-top:10px"><button class="btn" data-show>הצג תשובה</button><button class="btn pri" data-next hidden>המשך</button></div></div>`;
       const st = $('#stage'), next = st.querySelector('[data-next]');
       const reveal = () => { next.hidden = false; next.focus(); const sp = st.querySelector('[data-sp]'); if (sp) sp.hidden = false; };
       const react = m => {
@@ -864,7 +912,7 @@ function renderReview() {
     const { sc, p } = x;
     view.innerHTML = `<div class="qcard"><div class="row" style="justify-content:space-between"><span class="muted">${done + 1} מתוך ${total} · ${sc.he}</span><a class="back" href="#home">יציאה</a></div>
       <div class="bar"><i style="width:${done / total * 100}%"></i></div>
-      <span class="muted small" style="display:block;margin-top:16px">איך אומרים באנגלית?</span><h2>${esc(p[2])}</h2>
+      <span class="muted small" style="display:block;margin-top:16px">איך אומרים באנגלית?</span><h2 data-raw>${esc(heb(p[2]))}</h2>
       <div id="sb"></div><div id="rs"></div>
       <div class="row" style="margin-top:12px" id="showRow"><button class="btn pri" id="show">הצג תשובה</button></div>
       <div id="ans" hidden><div class="res"><span class="en" lang="en" style="font-size:20px;font-weight:500;display:block;text-align:left">${esc(p[1])}</span><div class="row" style="margin-top:6px"><button class="ib" id="pl" aria-label="השמעה">${ic('speaker')}</button><button class="ib" id="pls" aria-label="השמעה איטית">${ic('slow')}</button></div></div>
@@ -930,7 +978,7 @@ function renderLesson() {
     const st = steps[k], p = st.x.p;
     if (st.t === 'learn') {
       view.innerHTML = `<div class="qcard">${head()}<span class="lv" style="display:inline-block;margin-top:14px">ביטוי חדש</span>
-        <h2 style="margin-top:8px">${esc(p[2])}</h2><div class="res"><span class="en" lang="en" style="font-size:21px;font-weight:500;display:block;text-align:left">${esc(p[1])}</span>
+        <h2 style="margin-top:8px" data-raw>${esc(heb(p[2]))}</h2><div class="res"><span class="en" lang="en" style="font-size:21px;font-weight:500;display:block;text-align:left">${esc(p[1])}</span>
         <div class="row" style="margin-top:6px"><button class="ib" id="pl" aria-label="השמעה">${ic('speaker')}</button><button class="ib" id="pls" aria-label="השמעה איטית">${ic('slow')}</button><span class="muted small">האזינו ואמרו בקול</span></div></div>
         <div id="sb"></div><div id="rs"></div><div class="row" style="margin-top:12px"><button class="btn pri" id="nx">הבא</button></div></div>`;
       $('#pl').onclick = () => speak(p[1]); $('#pls').onclick = () => speak(p[1], true);
@@ -939,7 +987,7 @@ function renderLesson() {
       speak(p[1]);
     } else if (st.t === 'review') {
       view.innerHTML = `<div class="qcard">${head()}<span class="lv" style="display:inline-block;margin-top:14px">חזרה</span>
-        <h2 style="margin-top:8px">${esc(p[2])}</h2><div id="sb"></div><div id="rs"></div>
+        <h2 style="margin-top:8px" data-raw>${esc(heb(p[2]))}</h2><div id="sb"></div><div id="rs"></div>
         <div class="row" style="margin-top:12px" id="showRow"><button class="btn pri" id="show">הצג תשובה</button></div>
         <div id="ans" hidden><div class="res"><span class="en" lang="en" style="font-size:20px;font-weight:500;display:block;text-align:left">${esc(p[1])}</span></div>
         <div class="grades"><button class="btn" data-g="0">שכחתי</button><button class="btn" data-g="1">קשה</button><button class="btn" data-g="2">ידעתי</button><button class="btn" data-g="3">קל</button></div></div></div>`;
@@ -951,7 +999,7 @@ function renderLesson() {
       const others = st.x.sc.phrases.filter(q => q !== p).sort(() => Math.random() - .5).slice(0, 2);
       const opts = [p, ...others].sort(() => Math.random() - .5);
       view.innerHTML = `<div class="qcard">${head()}<span class="lv" style="display:inline-block;margin-top:14px">חידון</span>
-        <h2 style="margin-top:8px">${esc(p[2])}</h2><div class="opts">${opts.map((o, i) => `<button class="btn" data-i="${i}"><span class="en">${esc(o[1])}</span></button>`).join('')}</div></div>`;
+        <h2 style="margin-top:8px" data-raw>${esc(heb(p[2]))}</h2><div class="opts">${opts.map((o, i) => `<button class="btn" data-i="${i}"><span class="en">${esc(o[1])}</span></button>`).join('')}</div></div>`;
       view.querySelectorAll('.opts .btn').forEach(b => b.onclick = () => {
         const ok = opts[+b.dataset.i] === p;
         view.querySelectorAll('.opts .btn').forEach(x => x.disabled = true);
@@ -1060,7 +1108,7 @@ function renderSOS() {
     <h1 style="font-size:clamp(28px,5vw,40px);margin:6px 0 4px">שלף חירום</h1>
     <p class="muted" style="margin-top:0">המשפטים הכי חשובים, בגדול. אפשר להשמיע אותם או פשוט להראות את המסך. עובד גם בלי אינטרנט.</p>
     <div class="note" style="border-color:var(--bad)"><b>מספרי חירום:</b> <span dir="ltr">112</span> באירופה ובמדינות רבות נוספות, <span dir="ltr">911</span> בארה״ב ובקנדה. כדאי לבדוק לפני הטיסה מה המספר ביעד שלכם.</div>
-    <div class="sos">${items.map((x, k) => `<button class="sosb" data-k="${k}"><span class="en" lang="en">${esc(x[0])}</span><span class="he">${esc(x[1])}</span></button>`).join('')}</div>`;
+    <div class="sos">${items.map((x, k) => `<button class="sosb" data-k="${k}"><span class="en" lang="en">${esc(x[0])}</span><span class="he">${esc(heb(x[1]))}</span></button>`).join('')}</div>`;
   view.querySelectorAll('.sosb').forEach(b => b.onclick = () => speak(items[+b.dataset.k][0], true));
 }
 
@@ -1077,7 +1125,7 @@ function renderBadges() {
     <section class="pp-page"><h2>הישגים</h2><div class="badges">${BADGES.map((b, k) => badgeHtml(b, k)).join('')}</div></section>
     <section class="sec qcard"><h2 style="margin:0 0 6px">סדר התחנות</h2><p class="muted" style="margin-top:0">כברירת מחדל התחנות נפתחות לפי סדר הטיול. מי שכבר מרגיש בטוח יכול לפתוח את כולן.</p>
       <button class="chip ${S.free ? 'on' : ''}" id="free">${S.free ? '✓ ' : ''}מעבר חופשי בין כל התחנות</button>
-      <h2 style="margin:20px 0 6px">הדמות שלי במסע</h2><div class="row"><button class="chip ${S.avatar !== 'f' ? 'on' : ''}" data-av="m">מטייל</button><button class="chip ${S.avatar === 'f' ? 'on' : ''}" data-av="f">מטיילת</button></div></section>
+      <h2 style="margin:20px 0 6px">לשון פנייה ודמות</h2><p class="muted" style="margin-top:0">קובע את הדמות באיורים ואת הניסוח בעברית בכל האפליקציה.</p><div class="row"><button class="chip ${S.gender === 'm' ? 'on' : ''}" data-av="m">מטייל (לשון זכר)</button><button class="chip ${S.gender === 'f' ? 'on' : ''}" data-av="f">מטיילת (לשון נקבה)</button></div></section>
     <section class="sec qcard"><h2 style="margin:0 0 6px">היעד היומי</h2><p class="muted" style="margin-top:0">כמה זמן ביום אתם רוצים להקדיש?</p>
       <div class="row">${[5, 10, 20].map(m => `<button class="chip ${S.goalMin === m ? 'on' : ''}" data-goal="${m}">${m} דקות</button>`).join('')}</div>
       <h2 style="margin:22px 0 6px">תזכורת יומית</h2><p class="muted" style="margin-top:0">מוסיפים ליומן בטלפון אירוע יומי חוזר עם התראה וקישור ישיר לשיעור.</p>
@@ -1085,7 +1133,7 @@ function renderBadges() {
       <button class="btn pri" id="ics">${ic('plus')} הוספה ליומן</button></div>
       <p class="muted small" id="icsMsg"></p></section>`;
   view.querySelectorAll('[data-goal]').forEach(b => b.onclick = () => { S.goalMin = +b.dataset.goal; save(); renderBadges(); flash('היעד עודכן ל-' + S.goalMin + ' דקות ביום'); });
-  view.querySelectorAll('[data-av]').forEach(b => b.onclick = () => { S.avatar = b.dataset.av; save(); renderBadges(); });
+  view.querySelectorAll('[data-av]').forEach(b => b.onclick = () => { const was = S.gender; setGender(b.dataset.av); if (was && was !== S.gender) location.reload(); else renderBadges(); });
   $('#free').onclick = () => { S.free = !S.free; save(); renderBadges(); flash(S.free ? 'כל התחנות פתוחות' : 'התחנות נפתחות לפי הסדר'); };
   $('#ics').onclick = () => {
     const t = ($('#rt').value || '20:00').split(':'); S.remindAt = $('#rt').value; save();

@@ -265,6 +265,31 @@ main{max-width:880px;margin:auto;padding:20px max(4vw,14px) 60px}
   .sticky{bottom:72px}
 }
 :root[data-theme=dark] .tabbar a.on{color:var(--gold)}
+/* ---- קומיקס ---- */
+.scene{margin:0 0 14px;border-radius:18px;overflow:hidden;border:3px solid var(--ink);position:relative;background:#efe3cc;box-shadow:5px 5px 0 color-mix(in srgb,var(--ink) 85%,transparent)}
+.scene svg{display:block;width:100%;height:auto}
+.caption{position:absolute;top:8px;inset-inline-start:8px;max-width:62%;background:#fff6c9;color:#2a2420;border:2px solid #2a2420;padding:6px 10px;font-size:14px;line-height:1.35;border-radius:4px;box-shadow:2px 2px 0 #2a2420}
+@media(max-width:520px){.caption{position:static;max-width:none;border-width:0;border-top:2px solid #2a2420;border-radius:0;box-shadow:none}}
+.cl{display:flex;gap:10px;align-items:flex-start;padding:6px;border-radius:16px}
+.cl.hl{background:color-mix(in srgb,var(--gold) 22%,transparent)}
+.cl.them{flex-direction:row-reverse}
+.chead{width:56px;height:56px;flex:none;border-radius:50%;background:var(--card);border:2px solid var(--ink);overflow:hidden;display:grid;place-items:center}
+.chead svg{width:56px;height:56px}
+.cb{flex:1;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.cl.them .cb{align-items:flex-end}
+.speech{position:relative;background:#fff;color:#1e2235;border:2.5px solid var(--ink);border-radius:18px;padding:10px 14px;max-width:100%}
+.speech .en{display:block;text-align:left;font-size:17px;font-weight:500}.speech .he{display:block;font-size:14px;color:#6e6758}
+.cl.you .speech{border-start-start-radius:4px}.cl.them .speech{border-start-end-radius:4px}
+.thought{position:relative;background:#f1ecff;color:#2a2340;border:2.5px dashed #6b4a9a;border-radius:24px;padding:8px 14px;font-size:15px;margin-inline-start:14px}
+.thought::before,.thought::after{content:"";position:absolute;border:2.5px solid #6b4a9a;background:#f1ecff;border-radius:50%}
+.thought::before{width:12px;height:12px;inset-inline-start:-14px;top:12px}
+.thought::after{width:7px;height:7px;inset-inline-start:-24px;top:22px}
+.thought.big{font-size:19px;font-weight:500;padding:12px 18px}
+.thought:not(.big)::marker{content:none}
+.prompt.comic{border-color:#6b4a9a}
+.react{width:48px;height:48px;border:2px solid var(--ink);border-radius:50%;overflow:hidden;display:inline-grid;place-items:center}
+.react:empty{display:none}.react svg{width:48px;height:48px}
+.cl .mt .ib{width:36px;height:36px;border-radius:10px}
 .flash{position:fixed;inset-inline:0;bottom:18px;margin:auto;width:max-content;max-width:92vw;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none}
 .flash.on{opacity:1}
 </style>
@@ -280,6 +305,7 @@ main{max-width:880px;margin:auto;padding:20px max(4vw,14px) 60px}
 <script type="module" src="cloud.js"></script>
 <script src="config.js"></script>
 <script src="data.js"></script>
+<script src="illustrations.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

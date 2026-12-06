@@ -1,6 +1,6 @@
 // Service worker: שומר את האפליקציה במטמון כדי שתעבוד גם בלי אינטרנט (למשל בטיסה).
-const CACHE = 'travel-english-v7';
-const FILES = ['./', 'index.html', 'app.js', 'data.js', 'config.js', 'cloud.js', 'manifest.webmanifest', 'icon.svg'];
+const CACHE = 'travel-english-v8';
+const FILES = ['./', 'index.html', 'app.js', 'data.js', 'illustrations.js', 'config.js', 'cloud.js', 'manifest.webmanifest', 'icon.svg'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

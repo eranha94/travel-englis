@@ -79,6 +79,50 @@ const server = http.createServer((req,res) => {
       assert.equal(await page.locator('#scene .scene-words').innerText(),answer);
       await page.locator('#scene [data-who="them"] .mood-happy').waitFor();
       await noOverflow();
+      // Run the entire airport mission, including error, help, resume, gate change and scoring.
+      await page.evaluate(()=>location.hash='#home');
+      await page.locator('.mission-invite').click();
+      await page.locator('.mission-title').waitFor();
+      await noOverflow();
+      await page.locator('#m-start').click();
+      async function respond(value,kind='accepted'){
+        await page.locator('#m-say input').fill(value);
+        await page.locator('#m-say [data-go]').click();
+        await page.locator('.mission-feedback.'+kind).waitFor();
+        await noOverflow();
+      }
+      const advance=async()=>{await page.locator('#m-next').click();};
+      await respond('One apple.','retry');
+      assert.equal(await page.locator('.mission-run-top>b').innerText(),'1/8');
+      await respond('One bag, please.');await advance();
+      await page.locator('#m-hint').click();await page.locator('.mission-hint').waitFor();
+      await respond('An aisle seat, please.');
+      assert.match(await page.locator('.m-pass-fields').innerText(),/\d+[CD]/);
+      // Leave and come back: resolved step is still available; no raw text stored.
+      await page.locator('.mission-exit').click();
+      await page.locator('.mission-invite').click();
+      await page.locator('#m-start').click();
+      await page.locator('#m-next').waitFor();
+      assert.equal(await page.locator('.mission-run-top>b').innerText(),'2/8');
+      await advance();
+      await respond('No, I have no liquids.');await advance();
+      await respond("I don't have a laptop.");await advance();
+      await respond('I am travelling for business.');await advance();
+      assert.match(await page.locator('.mission-question').innerText(),/for business/);
+      await page.locator('#m-reveal').click();
+      await page.locator('.mission-feedback.revealed').waitFor();await advance();
+      const gate=(await page.locator('.mission-question').innerText()).match(/to ([A-Z]\d{2})/)[1];
+      assert.equal(await page.locator('.gate-changed').innerText(),gate);
+      await respond('Gate B12.','retry');await respond('Where is gate '+gate+'?');await advance();
+      await respond('Here you go.');await advance();
+      await page.locator('.mission-finish').waitFor();
+      assert.equal(await page.locator('.mission-scorebig b').innerText(),'4/8');
+      assert.equal(await page.locator('.mission-report-row').count(),4);
+      await noOverflow();
+      const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('travel-english-v1:airport-mission-v1:guest:result')));
+      assert.equal(stored.independent,4);assert.equal(stored.guided,3);assert.equal(stored.revealed,1);
+      assert.equal(await page.evaluate(()=>localStorage.getItem('travel-english-v1:airport-mission-v1:guest:session')),null);
+      assert.equal(await page.locator('.mission-result-seal').evaluate(el=>getComputedStyle(el).animationName),reducedMotion==='reduce'?'none':'ink-imprint');
       assert.deepEqual(errors,[]);
       console.log('Travel journal browser smoke passed:',size.width,colorScheme,reducedMotion);
       await page.close();

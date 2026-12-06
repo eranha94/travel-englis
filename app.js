@@ -409,7 +409,7 @@ let cur = {};
 function route() {
   stopSpeak(); if (cur.cleanup) try { cur.cleanup() } catch (e) {} cur = {};
   const hh = location.hash.slice(1) || 'home';
-  document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === hh || (a.dataset.nav === 'map' && (hh.startsWith('s-') || hh.startsWith('go-')))));
+  document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === hh || (a.dataset.nav === 'map' && (hh.startsWith('s-') || hh.startsWith('go-') || hh.startsWith('mission-')))));
   drawWho(); showSync();
   document.body.classList.remove('in-flow');
   if (HOSTED && !(window.Cloud && Cloud.ready)) { view.innerHTML = '<p class="muted">טוען…</p>'; return; }
@@ -419,6 +419,7 @@ function route() {
   if (h === 'account' && authMode() && Cloud.user) return renderAccount();
   if (h === 'lesson') return renderLesson();
   if (h === 'map') return renderMap();
+  if (h === 'mission-airport' && window.AirportMission) return renderMission();
   if (h.startsWith('vocab-')) return renderVocab(+h.slice(6));
   if (h.startsWith('go-')) { const g = SC.find(x => x.id === h.slice(3)); if (g) return renderGo(g); }
   if (h === 'badges') return renderBadges();
@@ -595,7 +596,7 @@ function renderHome() {
     <progress value="${done}" max="${goalN()}" aria-label="התקדמות ביעד היומי"></progress>
     <div class="daily-heading muted small"><span>${streak()} ימים ברצף</span><span>${due} ביטויים לחזרה</span></div>
     <div class="quick-links"><a href="#lesson">${ic('book')} שיעור יומי</a><a href="#trip">${ic('plane')} הטיסה שלי</a><a href="#sos">${ic('cross')} שלף חירום</a></div>
-    </section>`;
+    </section>${missionLink()}`;
   if (due >= 5 && S.lastReview !== today) {
     view.innerHTML = `<div class="solo"><span class="stampc" style="--ink:var(--blue)">${ic('book')}</span><h1>חזרה קצרה</h1><p>${due} ביטויים מחכים לרענון.</p>
       <div class="solo-actions"><a class="btn pri big" href="#review">להתחיל</a>${ns ? `<a class="linkb" href="#go-${ns.id}">לדלג להמשך המסע</a>` : ''}</div>${meta}</div>`;
@@ -628,11 +629,101 @@ function renderMap() {
   const L = JN();
   view.innerHTML = `<div class="journal-map"><header class="journal-heading"><div><div class="journal-eyebrow" lang="en" dir="ltr">TRAVEL ENGLISH / ITINERARY</div><h1>מסע ${L} · ${LEVELS[L]}</h1><p>כל תחנה פותחת את הבאה. בסוף המסע מחכה אוצר מילים חדש.</p></div><div class="journal-edition"><span>חותמות</span><b>${STATIONS.filter(sc => stamped(sc)).length}</b><small>מתוך ${STATIONS.length}</small></div></header>
     <div class="row" style="margin-bottom:12px">${[1, 2, 3].map(n => `<span class="pill ${n < L || (n === L && journeyDone(n) && vocabDone(n)) ? 'ok' : ''}" style="${n === L ? 'border-color:var(--tag);color:var(--tag)' : ''}">${n < L ? ic('check') : ''}מסע ${n}</span>`).join('')}</div>
-    ${tripCard()}<div style="height:10px"></div>${journeyMap()}
+    ${tripCard()}<div style="height:10px"></div>${missionLink()}<div style="height:10px"></div>${journeyMap()}
     <a class="dest sosl" href="#s-emergency"><span class="ico">${ic('cross')}</span><span style="flex:1"><b>בעיות ומצבי חירום</b><span class="muted small">פתוח תמיד</span></span></a>
     <p class="foot muted small"><a href="#sos">שלף חירום</a> · <a href="#method">איך השיטה עובדת</a></p></div>`;
   view.querySelectorAll('.jn').forEach(a => { if (!a.classList.contains('lock')) a.href = '#go-' + a.dataset.id; });
   view.querySelectorAll('.jn.lock').forEach(a => a.onclick = e => { e.preventDefault(); const k = STATIONS.findIndex(x => x.id === a.dataset.id); flash('נפתח אחרי "' + STATIONS[k - 1].he + '"'); });
+}
+
+/* ---------- משימת שטח: שדה התעופה ---------- */
+const missionKey = suffix => KEY + ':airport-mission-v1:' + (cloudUid || 'guest') + ':' + suffix;
+function missionRecord() {
+  const r = readLocal(missionKey('result'));
+  return r && r.total === 8 && Number.isInteger(r.independent) && r.independent >= 0 && r.independent <= 8 ? r : null;
+}
+function missionLink() {
+  const last = missionRecord();
+  return `<a class="mission-invite" href="#mission-airport"><span class="mission-invite-icon">${ic('plane')}</span><span><small lang="en" dir="ltr">FIELD MISSION / 01</small><b>משימת שטח: שדה התעופה</b><span>${last ? 'הניסיון האחרון: '+last.independent+' מתוך 8 עצמאית' : '4 עמדות · 8 מצבים · מדברים באנגלית'}</span></span><span aria-hidden="true" class="mission-arrow">←</span></a>`;
+}
+function renderMission() {
+  const M = window.AirportMission;
+  const roles = ['צוות הצ׳ק־אין','צוות הביטחון','פקיד ביקורת הדרכונים','צוות העלייה למטוס'];
+  const prior = readLocal(missionKey('session'));
+  let state = prior && M.FLIGHTS.some(f=>f.flight===prior.flight?.flight && f.gate===prior.flight?.gate) && Number.isInteger(prior.index) && prior.index>=0 && prior.index<8 && Array.isArray(prior.results) && prior.context ? prior : null;
+  let lastText = '', meaningOpen = false, hintOpen = false, started = false;
+  const saveSession = () => { if (state && !M.finished(state)) writeLocal(missionKey('session'),state); };
+  const start = () => {
+    const previousFlight = state?.flight?.flight || missionRecord()?.flight;
+    const candidates = M.FLIGHTS.map((f,i)=>({f,i})).filter(x=>x.f.flight!==previousFlight);
+    const seed = candidates[Math.floor(Math.random()*candidates.length)].i;
+    state = M.start(seed); lastText = ''; meaningOpen = hintOpen = false; started = true; saveSession(); draw(true,true);
+  };
+  const steps = (index, end=false) => `<ol class="mission-checkpoints" aria-label="עמדות בשדה">${M.STAGES.map((stage,i)=>{
+    const done=end||i<index, active=!end&&i===index;
+    return `<li class="${done?'passed':active?'current':''}" ${active?'aria-current="step"':''}><span class="m-checkpoint-icon">${done?ic('check'):ic(stage.icon)}</span><span class="m-checkpoint-name">${esc(stage.name)}</span><small dir="ltr">${String(i+1).padStart(2,'0')}</small></li>`;
+  }).join('')}</ol>`;
+  const boardingPass = (s, final=false) => {
+    const seat = s.context.seat === 'aisle' ? s.flight.seat.slice(0,-1)+(s.flight.seat.endsWith('F')?'D':'C') : s.context.seat ? s.flight.seat : '—';
+    return `<div class="mission-pass" aria-label="כרטיס עלייה למטוס לתרגול"><div class="m-pass-head"><span lang="en" dir="ltr">TRAVEL ENGLISH</span><span lang="en" dir="ltr">TRAINING PASS</span></div><div class="m-pass-route"><span>TERMINAL</span>${ic('plane')}<span>TAKE OFF</span></div><div class="m-pass-fields"><div><span>FLIGHT</span><b>${esc(s.flight.flight)}</b></div><div><span>SEAT</span><b>${esc(seat)}</b></div><div><span>GATE</span><b class="${s.index>=6?'gate-changed':''}">${esc(s.index>=6?s.flight.gate:'B12')}</b></div></div><div class="m-pass-stub"><i aria-hidden="true"></i><span>${final?'MISSION COMPLETE':'SIMULATION ONLY'}</span></div></div>`;
+  };
+  const speakAt = (root, text, slow=false, finalMood='neutral') => {
+    if (!root?.isConnected) return;
+    const svg = root.querySelector('svg[data-scene]');
+    const id = svg?.dataset.scene;
+    const spoken = Symbol(); root._spoken=spoken;
+    if(svg) ILLU.setMood(svg,id,'them','talk');
+    Promise.resolve(speak(text,slow)).catch(()=>{}).finally(()=>{
+      if(root.isConnected&&root._spoken===spoken&&svg) ILLU.setMood(svg,id,'them',finalMood);
+    });
+  };
+  function intro() {
+    const last = missionRecord();
+    view.innerHTML = `<div class="mission-page"><a class="back" href="#map">${ic('back')} למסע</a><header class="mission-title"><span class="mission-eyebrow">FIELD MISSION 01 · AIRPORT</span><h1>מוכנים להמריא?</h1><p>כאן לא בוחרים תשובה מרשימה. מדברים באנגלית, מתמודדים עם שאלות אמיתיות ומתקדמים משלב לשלב.</p></header>
+      <div class="mission-intro-grid"><article class="mission-intro-art"><div class="mission-film-label"><span>THE TERMINAL</span><span>01 / 04</span></div><figure class="scene">${ILLU.scene('airport',S.avatar||S.gender||'m',{})}</figure><div class="mission-intro-caption"><span>הטיסה שלכם מחכה</span><small>CHECK-IN → BOARDING</small></div></article><div class="mission-info"><h2>כרטיס למשימה</h2><div class="mission-info-facts"><div><b>04</b><span>עמדות</span></div><div><b>08</b><span>שאלות</span></div><div><b>5–8</b><span>דקות משוערות</span></div></div><p>אפשר להקליד או להשתמש במיקרופון אם הדפדפן תומך. נסו לענות בלי רמזים — אפשר לתרגל שוב, בלי הגבלה.</p><button class="btn mission-primary" id="m-start">${prior&&state?'המשך משימה':'מתחילים במשימה'} <span aria-hidden="true">←</span></button>${state?'<button class="linkb" id="m-reset">משימה חדשה במקום הקודמת</button>':''}${last?`<p class="mission-last">ניסיון אחרון: ${last.independent}/8 תשובות עצמאיות</p>`:''}</div></div>
+      <section class="mission-route-card"><h2>מסלול המשימה</h2>${steps(-1)}<p>הדיאלוג מגיב לבחירות שלכם. השער וכרטיס הטיסה הם חלק מתרגול דמיוני בלבד.</p></section><p class="mission-footnote">בדיקת התשובות מזהה ניסוחים וכוונות נפוצים, ולא בודקת הגייה או נותנת ציון רשמי באנגלית.</p></div>`;
+    $('#m-start').onclick=()=>{if(state){started=true;draw(true,true);}else start();};
+    const reset=$('#m-reset');if(reset)reset.onclick=start;
+  }
+  function draw(animateStage=false,autoplay=false) {
+    if(!started||!state) return intro();
+    if(M.finished(state))return finish();
+    document.body.classList.add('in-flow');
+    const q=M.current(state), stage=M.STAGES[q.stage], f=state.feedback, done=M.resolved(state);
+    const av=S.avatar||S.gender||'m';
+    view.innerHTML=`<div class="mission-page mission-running"><div class="mission-run-top"><a class="mission-exit" href="#home" aria-label="יציאה מהמשימה">✕</a><div class="mission-run-progress"><span>משימה 01 · שדה התעופה</span><progress value="${state.index+(done?1:0)}" max="8" aria-label="התקדמות במשימה"></progress></div><b dir="ltr">${state.index+1}/8</b></div>
+      ${steps(q.stage)}
+      <div class="mission-deck"><section class="mission-screen"><div class="mission-film-label"><span lang="en" dir="ltr">${stage.en}</span><span dir="ltr">0${q.stage+1} / 04</span></div><figure class="scene" id="mission-scene">${ILLU.scene(stage.scene,av,{them:done&&f.kind==='accepted'?'happy':f?.kind==='retry'?'confused':'neutral'})}</figure><div class="mission-scene-text"><b>${esc(stage.name)}</b><span>${esc(stage.desc)}</span></div>${boardingPass(state)}</section>
+        <section class="mission-dialog" aria-label="שיחה עם הדמות"><div class="mission-actor"><span class="mission-live-dot"></span><span>${esc(roles[q.stage])}</span><small>ENGLISH</small></div><div class="mission-question" lang="en" dir="ltr">${esc(q.ask)}</div><div class="mission-audio"><button class="ib" id="m-play" aria-label="השמעת השאלה">${ic('speaker')}</button><button class="ib" id="m-slow" aria-label="השמעה איטית">${ic('slow')}</button><button class="linkb" id="m-meaning">${meaningOpen?'הסתרת תרגום':'מה שאלו?'}</button></div>
+        ${meaningOpen?`<div class="mission-meaning">${esc(q.meaning)}</div>`:''}
+        ${f?`<div class="mission-feedback ${f.kind}" role="status"><b>${f.kind==='accepted'?'התקבל!':f.kind==='retry'?'הפקיד צריך הבהרה':'משפט לדוגמה'}</b><p>${esc(f.note)}</p>${lastText?`<div class="mission-your-answer"><small>התשובה שלך</small><span lang="en" dir="auto">${esc(lastText)}</span></div>`:''}${f.reply?`<div class="mission-response" lang="en" dir="ltr">${esc(f.reply)}</div>`:''}</div>`:''}
+        ${!done?`<div class="mission-answer"><label>התור שלכם · ענו באנגלית</label><div id="m-say"></div><div class="mission-help"><button class="linkb" id="m-hint">${hintOpen?'הסתרת רמז':'רמז קטן'}</button><button class="linkb" id="m-reveal">משפט לדוגמה</button></div>${hintOpen?`<div class="mission-hint">${esc(q.hint)}</div>`:''}<p class="mission-footnote">אפשר לענות ביותר מניסוח אחד.</p></div>`:`<button class="btn mission-primary" id="m-next">${state.index===7?'לסיכום המשימה':state.index%2===1?'לעמדה הבאה':'המשך השיחה'} <span aria-hidden="true">←</span></button>`}</section></div></div>`;
+    const panel=$('#mission-scene'), svg=panel.querySelector('svg');
+    if(animateStage||(done&&f.kind==='accepted')) ILLU.cue(svg);
+    $('#m-play').onclick=()=>speakAt(panel,q.ask);
+    $('#m-slow').onclick=()=>speakAt(panel,q.ask,true);
+    $('#m-meaning').onclick=()=>{meaningOpen=!meaningOpen; if(meaningOpen)state=M.hint(state);saveSession();draw();$('#m-meaning').focus();};
+    if(!done){
+      const input=sayBox($('#m-say'),said=>{
+        if(M.resolved(state))return;
+        stopSpeak();lastText=said.slice(0,500);state=M.answer(state,lastText);saveSession();draw();
+        if(M.resolved(state)){$('#m-next').focus();speakAt($('#mission-scene'),state.feedback.reply,false,'happy');}else $('#m-say input').focus();
+      },'הקלידו או דברו באנגלית…');
+      input.maxLength=500;
+      $('#m-hint').onclick=()=>{hintOpen=!hintOpen;state=M.hint(state);saveSession();draw();$('#m-hint').focus();};
+      $('#m-reveal').onclick=()=>{stopSpeak();state=M.reveal(state);lastText='';saveSession();draw();$('#m-next').focus();speakAt($('#mission-scene'),state.feedback.reply);};
+      if(autoplay)speakAt(panel,q.ask);
+    }else $('#m-next').onclick=()=>{stopSpeak();const previous=q.stage;state=M.next(state);lastText='';meaningOpen=hintOpen=false;saveSession();draw(!M.finished(state)&&M.current(state).stage!==previous,true);scrollTo(0,0);};
+  }
+  function finish() {
+    document.body.classList.add('in-flow');stopSpeak();
+    const result=M.summary(state);
+    const saved = writeLocal(missionKey('result'),{...result,flight:state.flight.flight,at:Date.now()});
+    removeLocal(missionKey('session'));
+    view.innerHTML=`<div class="mission-page mission-finish"><div class="mission-result-header"><span class="mission-eyebrow" lang="en" dir="ltr">MISSION COMPLETE / 01</span><div class="mission-result-seal" aria-hidden="true">${ic('plane')}<span>COMPLETED</span></div><h1>הגעתם למטוס!</h1><p>כל ניסיון בשיחה הוא צעד לאנגלית שימושית יותר.</p></div>${steps(4,true)}<div class="mission-result-grid"><section class="mission-result-score"><h2>איך התמודדתם?</h2><div class="mission-scorebig"><b>${result.independent}<small>/8</small></b><span>תשובות עצמאיות<br>בניסיון ראשון</span></div><div class="mission-result-meters"><span><i class="independent"></i>${result.independent} עצמאיות</span><span><i class="guided"></i>${result.guided} אחרי תיקון או רמז</span><span><i class="revealed"></i>${result.revealed} משפט לדוגמה</span></div><div class="mission-score-track" aria-hidden="true">${state.results.map(r=>`<i class="${r.outcome}"></i>`).join('')}</div></section><section class="mission-stage-report"><h2>איפה כדאי לחזק?</h2>${result.stages.map((r,i)=>`<div class="mission-report-row"><span>${ic(M.STAGES[i].icon)}<b>${esc(M.STAGES[i].name)}</b></span><span class="${r.independent===2?'strong':'practice'}">${r.independent===2?'מצוין · 2/2':r.independent+'/2 · מומלץ לתרגל'}</span><a href="#s-${M.STAGES[i].scene}">לתרגול ←</a></div>`).join('')}</section></div><div class="mission-result-actions"><button class="btn mission-primary" id="m-again">עוד ניסיון <span aria-hidden="true">↻</span></button><a class="btn" href="#badges">לדרכון שלי</a><a class="linkb" href="#home">חזרה למסע</a></div><p class="mission-footnote">${saved?'התוצאה האחרונה נשמרה במכשיר הזה בלבד.':'הדפדפן לא אפשר לשמור את התוצאה.'} מדד העצמאות משקף את המשימה הזו, לא רמת אנגלית כוללת או הגייה.</p></div>`;
+    $('#m-again').onclick=start;scrollTo(0,0);
+  }
+  intro();
 }
 
 /* ---------- נגן צעד-אחר-צעד ---------- */
@@ -1518,6 +1609,7 @@ function renderBadges() {
   const n = BADGES.filter(b => S.badges && S.badges[b[0]]).length;
   view.innerHTML = `<a class="back" href="#home">${ic('back')} חזרה</a>
     <header class="passport-cover"><div><span lang="en" dir="ltr">TRAVEL ENGLISH · PASSPORT</span><h1>הדרכון שלי</h1><p>כל חותמת היא עוד מקום שבו האנגלית שלך עובדת.</p></div><div class="passport-seal" aria-hidden="true">${ic('plane')}<span>מסע ${JN()}</span></div><div class="passport-stats"><div><b>${STATIONS.filter(sc => stamped(sc)).length}</b><span>חותמות מסע</span></div><div><b>${n}</b><span>הישגים</span></div><div><b>${S.bestStreak || 0}</b><span>שיא רצף</span></div><div><b>${S.lessons || 0}</b><span>שיעורים</span></div></div></header>
+    ${missionLink()}
     <section class="pp-page"><h2>חותמות המסע</h2><div class="stamps">${STATIONS.map((sc, k) => `<a class="pstamp ${stamped(sc) ? 'on' : ''}" href="#s-${sc.id}" style="--ink:${INKS[k % 4]};--rot:${(k % 5 - 2) * 5}deg"><span>${ic(sc.icon)}</span><b>${esc(sc.he)}</b><small>${stamped(sc) ? new Date(S.stamps[skey(sc)]).toLocaleDateString('he-IL') : 'עוד לא'}</small></a>`).join('')}</div></section>
     <section class="pp-page"><h2>הישגים</h2><div class="badges">${BADGES.map((b, k) => badgeHtml(b, k)).join('')}</div></section>
     <section class="sec qcard"><h2 style="margin:0 0 6px">סדר התחנות</h2><p class="muted" style="margin-top:0">כברירת מחדל התחנות נפתחות לפי סדר הטיול. מי שכבר מרגיש בטוח יכול לפתוח את כולן.</p>

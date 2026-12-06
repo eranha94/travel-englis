@@ -24,17 +24,17 @@
 | `functions/index.js` | פונקציית שרת שמעבירה בקשות ל-Claude API |
 
 ## פריסה ל-Firebase
-```bash
-firebase use <project-id>
-firebase functions:secrets:set ANTHROPIC_API_KEY
-firebase deploy --only hosting,functions
-```
-לפני העלייה לאתר הראשי כדאי לפרוס קודם לערוץ בדיקה:
-```bash
-firebase hosting:channel:deploy test
-```
+יש שני אתרים קבועים באותו פרויקט:
+- **בדיקה:** https://travel-english-60523-test.web.app
+- **ראשי:** https://travel-english-60523.web.app
 
-> ⚠️ לפני השקה לציבור: נקודת הקצה `/api/ai` פתוחה כרגע לכל מי שמכיר את הכתובת. צריך להוסיף Firebase App Check, או התחברות והגבלת קצב לכל משתמש, כדי שאחרים לא ישתמשו במפתח שלכם.
+```bash
+cd ~/travel-english && git pull
+firebase deploy --only hosting:test      # קודם לאתר הבדיקה
+firebase deploy --only hosting:live      # רק אחרי אישור
+firebase deploy --only functions,firestore:rules   # כשיש שינוי בשרת או בכללים
+```
+> ⚠️ לא להריץ `firebase deploy --only hosting` בלי `:test` או `:live`. הפקודה הזאת מעלה לשני האתרים יחד.
 
 ## הוספת תוכן
 מוסיפים אובייקט חדש למערך `SCENARIOS` בקובץ `data.js`, באותו מבנה של התרחישים הקיימים.

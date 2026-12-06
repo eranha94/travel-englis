@@ -1,5 +1,17 @@
 {
   "projects": {
     "default": "travel-english-60523"
+  },
+  "targets": {
+    "travel-english-60523": {
+      "hosting": {
+        "live": [
+          "travel-english-60523"
+        ],
+        "test": [
+          "travel-english-60523-test"
+        ]
+      }
+    }
   }
 }

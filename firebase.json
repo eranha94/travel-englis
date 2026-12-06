@@ -1,14 +1,78 @@
 {
-  "hosting": {
-    "public": ".",
-    "ignore": ["firebase.json", "firestore.rules", "functions/**", "README.md", "**/.*", ".git/**", "**/node_modules/**", "*.zip"],
-    "rewrites": [
-      { "source": "/api/ai", "function": { "functionId": "ai", "region": "europe-west1" } }
-    ],
-    "headers": [
-      { "source": "sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
-    ]
+  "hosting": [
+    {
+      "target": "live",
+      "public": ".",
+      "ignore": [
+        "firebase.json",
+        "firestore.rules",
+        "functions/**",
+        "README.md",
+        "**/.*",
+        ".git/**",
+        "**/node_modules/**",
+        "*.zip"
+      ],
+      "rewrites": [
+        {
+          "source": "/api/ai",
+          "function": {
+            "functionId": "ai",
+            "region": "europe-west1"
+          }
+        }
+      ],
+      "headers": [
+        {
+          "source": "sw.js",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target": "test",
+      "public": ".",
+      "ignore": [
+        "firebase.json",
+        "firestore.rules",
+        "functions/**",
+        "README.md",
+        "**/.*",
+        ".git/**",
+        "**/node_modules/**",
+        "*.zip"
+      ],
+      "rewrites": [
+        {
+          "source": "/api/ai",
+          "function": {
+            "functionId": "ai",
+            "region": "europe-west1"
+          }
+        }
+      ],
+      "headers": [
+        {
+          "source": "sw.js",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "firestore": {
+    "rules": "firestore.rules"
   },
-  "firestore": { "rules": "firestore.rules" },
-  "functions": { "source": "functions" }
+  "functions": {
+    "source": "functions"
+  }
 }

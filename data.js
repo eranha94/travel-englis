@@ -441,3 +441,168 @@ const MORE_DIALOGUES = {
   ]}
 };
 window.SCENARIOS.forEach(s => { s.dialogues = [s.dialogue].concat(MORE_DIALOGUES[s.id] ? [MORE_DIALOGUES[s.id]] : []); });
+
+// ---------- תחנות המסע החדשות ----------
+window.SCENARIOS.push(
+  {
+    id: 'packing', icon: 'suitcase', he: 'לפני הטיסה: הזמנות ואריזה', en: 'Before you fly',
+    role: 'a hotel reservations agent on the phone, or an airline customer service agent',
+    phrases: [
+      [1, "I'd like to book a room for three nights.", 'אני רוצה להזמין חדר לשלושה לילות.'],
+      [1, 'How much luggage can I bring?', 'כמה מטען מותר לי להביא?'],
+      [1, 'Can I bring this in my carry-on?', 'אפשר לקחת את זה בתיק היד?'],
+      [1, 'Do you have a power adapter?', 'יש לכם מתאם לשקע?'],
+      [2, "I'd like to confirm my reservation.", 'אני רוצה לאשר את ההזמנה שלי.'],
+      [2, 'Is airport pickup available?', 'יש הסעה משדה התעופה?'],
+      [2, 'Can I check in online?', 'אפשר לעשות צ׳ק-אין אונליין?'],
+      [3, 'Is it possible to change the date of my flight?', 'אפשר לשנות את תאריך הטיסה?'],
+      [3, "We'll be arriving late at night. Is that a problem?", 'נגיע מאוחר בלילה. זו בעיה?'],
+      [3, "Could you add a note that we'd prefer a quiet room?", 'אפשר להוסיף הערה שאנחנו מעדיפים חדר שקט?']
+    ],
+    dialogue: { title: 'שיחה עם המלון לפני הנסיעה', lines: [
+      ['them', 'Good morning, Grand Hotel. How can I help you?', 'בוקר טוב, מלון גרנד. איך אפשר לעזור?'],
+      ['you', "Hi, I'd like to confirm my reservation.", 'היי, אני רוצה לאשר את ההזמנה שלי.'],
+      ['them', "Of course. What's the name on the booking?", 'כמובן. על איזה שם ההזמנה?'],
+      ['you', "Cohen. We're arriving on Friday.", 'כהן. אנחנו מגיעים ביום שישי.'],
+      ['them', 'Yes, I see it. Three nights, a double room.', 'כן, אני רואה. שלושה לילות, חדר זוגי.'],
+      ['you', "We'll be arriving late at night. Is that a problem?", 'נגיע מאוחר בלילה. זו בעיה?'],
+      ['them', 'Not at all. The reception is open twenty-four hours.', 'בכלל לא. הקבלה פתוחה עשרים וארבע שעות.'],
+      ['you', 'Great, thank you!', 'מעולה, תודה!']
+    ]}
+  },
+  {
+    id: 'security', icon: 'shield', he: 'בידוק ביטחוני ועלייה למטוס', en: 'Security & boarding',
+    role: 'an airport security officer, and later a gate agent at boarding',
+    phrases: [
+      [1, 'Do I need to take off my shoes?', 'צריך להוריד את הנעליים?'],
+      [1, 'Is this the line for security?', 'זה התור לבידוק?'],
+      [1, 'Where is gate B12?', 'איפה שער B12?'],
+      [1, 'Has boarding started?', 'העלייה למטוס כבר התחילה?'],
+      [2, 'Should I take my laptop out of the bag?', 'להוציא את המחשב הנייד מהתיק?'],
+      [2, 'I have a bottle of water. Should I throw it away?', 'יש לי בקבוק מים. לזרוק אותו?'],
+      [2, 'My flight leaves in twenty minutes. Can I go ahead?', 'הטיסה שלי ממריאה בעוד עשרים דקות. אפשר לעבור לפני?'],
+      [3, 'The gate was changed. Do you know where it moved to?', 'השער שונה. אתה יודע לאן הוא עבר?'],
+      [3, "Is the flight delayed? The screen doesn't show anything.", 'הטיסה מתעכבת? המסך לא מראה כלום.'],
+      [3, 'Is there any chance of an upgrade?', 'יש סיכוי לשדרוג?']
+    ],
+    dialogue: { title: 'בבידוק הביטחוני', lines: [
+      ['them', 'Please put your bag and jacket in the tray.', 'שים בבקשה את התיק והמעיל במגש.'],
+      ['you', 'Sure. Should I take my laptop out?', 'בטח. להוציא את המחשב הנייד?'],
+      ['them', 'Yes, and any liquids too.', 'כן, וגם נוזלים.'],
+      ['you', 'I have a bottle of water. Should I throw it away?', 'יש לי בקבוק מים. לזרוק אותו?'],
+      ['them', 'Yes, please. You can refill it after security.', 'כן, בבקשה. אפשר למלא אותו שוב אחרי הבידוק.'],
+      ['you', 'Okay. Do I need to take off my shoes?', 'בסדר. צריך להוריד נעליים?'],
+      ['them', "No, that's fine. Please walk through.", 'לא, זה בסדר. עבור בבקשה.']
+    ]}
+  },
+  {
+    id: 'plane', icon: 'seat', he: 'בטיסה', en: 'On the plane',
+    role: 'a friendly flight attendant',
+    phrases: [
+      [1, "Excuse me, I think you're in my seat.", 'סליחה, נראה לי שאתה יושב במקום שלי.'],
+      [1, 'Could I have some water, please?', 'אפשר קצת מים, בבקשה?'],
+      [1, "I'll have the chicken, please.", 'אני אקח את העוף, בבקשה.'],
+      [1, 'Can I get a blanket?', 'אפשר לקבל שמיכה?'],
+      [2, 'Could you help me put my bag up there?', 'אתה יכול לעזור לי להעלות את התיק למעלה?'],
+      [2, 'Do you mind if I recline my seat?', 'אכפת לך אם אני מוריד את המשענת?'],
+      [2, 'How long until we land?', 'כמה זמן עד הנחיתה?'],
+      [3, 'Do I need to fill out a landing card?', 'צריך למלא טופס כניסה?'],
+      [3, 'Would you mind switching seats so we can sit together?', 'אכפת לך להתחלף במקומות כדי שנוכל לשבת יחד?'],
+      [3, "I'm feeling a bit sick. Do you have anything for that?", 'אני מרגיש קצת לא טוב. יש לכם משהו לזה?']
+    ],
+    dialogue: { title: 'עם הדיילת', lines: [
+      ['them', 'Would you like something to drink?', 'תרצה משהו לשתות?'],
+      ['you', 'Yes, could I have some water, please?', 'כן, אפשר קצת מים, בבקשה?'],
+      ['them', 'Sure. And for dinner, chicken or pasta?', 'בטח. ולארוחת ערב, עוף או פסטה?'],
+      ['you', 'Chicken, please. How long until we land?', 'עוף, בבקשה. כמה זמן עד הנחיתה?'],
+      ['them', 'About two hours.', 'בערך שעתיים.'],
+      ['you', 'Thanks. Can I get a blanket too?', 'תודה. אפשר לקבל גם שמיכה?'],
+      ['them', "Of course, I'll bring one right away.", 'כמובן, אביא אחת מיד.']
+    ]}
+  },
+  {
+    id: 'arrival', icon: 'belt', he: 'נחיתה: מזוודות ויציאה', en: 'Arrival & baggage',
+    role: 'a baggage services agent in the arrivals hall',
+    phrases: [
+      [1, 'Where is the baggage claim?', 'איפה איסוף המזוודות?'],
+      [1, 'Which belt is for the flight from Tel Aviv?', 'איזה מסוע של הטיסה מתל אביב?'],
+      [1, 'Where can I get a taxi?', 'איפה אפשר לתפוס מונית?'],
+      [1, 'Where is the exit?', 'איפה היציאה?'],
+      [2, 'My suitcase is damaged.', 'המזוודה שלי ניזוקה.'],
+      [2, 'I have nothing to declare.', 'אין לי שום דבר להצהיר עליו.'],
+      [2, 'Is there a bus to the city center?', 'יש אוטובוס למרכז העיר?'],
+      [3, "My bag didn't arrive. Here's my baggage tag.", 'התיק שלי לא הגיע. הנה מדבקת המזוודה.'],
+      [3, 'Could you deliver it to my hotel when you find it?', 'אפשר לשלוח אותו למלון שלי כשתמצאו אותו?'],
+      [3, 'Is there a place to buy a local SIM card here?', 'יש פה מקום לקנות סים מקומי?']
+    ],
+    dialogue: { title: 'המזוודה לא הגיעה', lines: [
+      ['you', "Excuse me, my bag didn't arrive.", 'סליחה, התיק שלי לא הגיע.'],
+      ['them', "I'm sorry. Can I see your baggage tag?", 'מצטער. אפשר לראות את מדבקת המזוודה?'],
+      ['you', "Here it is. It's a black suitcase.", 'הנה. זו מזוודה שחורה.'],
+      ['them', "It looks like it's still in Rome. It will arrive tomorrow.", 'נראה שהיא עדיין ברומא. היא תגיע מחר.'],
+      ['you', 'Could you deliver it to my hotel?', 'אפשר לשלוח אותה למלון שלי?'],
+      ['them', 'Yes, just write the hotel address here.', 'כן, רק תכתוב כאן את כתובת המלון.'],
+      ['you', 'Sure. Thank you for your help.', 'בטח. תודה על העזרה.']
+    ]}
+  },
+  {
+    id: 'departure', icon: 'home', he: 'חוזרים הביתה', en: 'Going home',
+    role: 'a hotel receptionist at check-out, and later a tax refund officer at the airport',
+    phrases: [
+      [1, "I'd like to check out, please.", 'אני רוצה לעשות צ׳ק-אאוט, בבקשה.'],
+      [1, 'Can you call me a taxi to the airport?', 'אתה יכול להזמין לי מונית לשדה?'],
+      [1, 'Can I leave my bags here until noon?', 'אפשר להשאיר פה את התיקים עד הצהריים?'],
+      [1, 'Where is the tax refund office?', 'איפה המשרד להחזר מע״מ?'],
+      [2, "I didn't use the minibar.", 'לא השתמשתי במיני-בר.'],
+      [2, 'Could I get a receipt, please?', 'אפשר לקבל קבלה, בבקשה?'],
+      [2, 'How early should I get to the airport?', 'כמה זמן מראש כדאי להגיע לשדה?'],
+      [3, "There's a charge on the bill I don't recognize.", 'יש בחשבון חיוב שאני לא מזהה.'],
+      [3, 'Thank you for everything. We had a wonderful stay.', 'תודה על הכול. נהנינו מאוד מהשהייה.'],
+      [3, 'Do I need to show the items I bought for the tax refund?', 'צריך להציג את מה שקניתי בשביל החזר המע״מ?']
+    ],
+    dialogue: { title: 'צ׳ק-אאוט', lines: [
+      ['you', "Good morning. I'd like to check out, please.", 'בוקר טוב. אני רוצה לעשות צ׳ק-אאוט, בבקשה.'],
+      ['them', 'Of course. How was your stay?', 'כמובן. איך הייתה השהייה?'],
+      ['you', "Wonderful, thank you. I didn't use the minibar.", 'נהדרת, תודה. לא השתמשתי במיני-בר.'],
+      ['them', "Great. Here's your bill. Everything is paid.", 'מעולה. הנה החשבון. הכול שולם.'],
+      ['you', 'Could you call me a taxi to the airport?', 'אתה יכול להזמין לי מונית לשדה?'],
+      ['them', 'Sure, it will be here in ten minutes.', 'בטח, היא תגיע בעוד עשר דקות.'],
+      ['you', 'Thank you for everything!', 'תודה על הכול!']
+    ]}
+  }
+);
+window.SCENARIOS.forEach(s => { if (!s.dialogues) s.dialogues = [s.dialogue]; });
+
+// ---------- מסלול המסע: התחנות לפי סדר הטיול ----------
+window.JOURNEY = [
+  { ch: 'לפני הטיסה', ids: ['packing'] },
+  { ch: 'בשדה ובאוויר', ids: ['airport', 'security', 'plane'] },
+  { ch: 'נחיתה', ids: ['arrival', 'transport'] },
+  { ch: 'במלון', ids: ['hotel', 'connect'] },
+  { ch: 'בעיר', ids: ['money', 'directions', 'restaurant', 'sightseeing', 'shopping'] },
+  { ch: 'טיולים ומפגשים', ids: ['activities', 'carrental', 'smalltalk'] },
+  { ch: 'חוזרים הביתה', ids: ['departure'] }
+];
+// תחנה צדדית שתמיד פתוחה
+window.SIDE_STATIONS = ['emergency'];
+
+window.STORIES = {
+  packing: 'עוד שבוע טסים. מתקשרים למלון לוודא שההזמנה מסודרת, ובודקים כמה מטען מותר לקחת.',
+  airport: 'הגעתם לשדה עם המזוודה. קודם דלפק הצ׳ק-אין, ובחוץ לארץ מחכה ביקורת הדרכונים.',
+  security: 'המזוודה נשלחה. עכשיו הבידוק הביטחוני, ואחריו מחפשים את השער ועולים למטוס.',
+  plane: 'התיישבתם. הדיילת עוברת עם עגלת השתייה, ומישהו כבר יושב במקום שלכם.',
+  arrival: 'נחתתם! מחפשים את המסוע, מקווים שהמזוודה הגיעה, ויוצאים לאולם הנכנסים.',
+  transport: 'יוצאים מהטרמינל. מונית, רכבת או אוטובוס? צריך להגיע למלון.',
+  hotel: 'הגעתם למלון. צ׳ק-אין, מפתח לחדר, ומה עושים כשהמזגן לא עובד.',
+  connect: 'הטלפון בלי קליטה. קונים סים מקומי ומתחברים לוויי-פיי.',
+  money: 'צריך מזומן לשוק. מחפשים כספומט ובודקים את שער החליפין.',
+  directions: 'יוצאים לטייל ברגל. המפה לא עוזרת, אז שואלים מקומיים.',
+  restaurant: 'רעבים! מזמינים שולחן, שואלים את המלצר מה הוא ממליץ, ובודקים את החשבון.',
+  sightseeing: 'מוזיאונים ואטרקציות: כרטיסים, מדריך קולי ושעות פתיחה.',
+  shopping: 'שווקים וחנויות: מודדים, מתמקחים ומבקשים החזר מע״מ.',
+  activities: 'יום טיול מאורגן: הזמנה, איסוף מהמלון ומה להביא.',
+  carrental: 'שוכרים רכב לטיול מחוץ לעיר: ביטוח, דלק ושריטות.',
+  smalltalk: 'פוגשים אנשים בהוסטל ובבר. מאיפה אתם, ומה עושים הערב?',
+  departure: 'הטיול נגמר. צ׳ק-אאוט, מונית לשדה והחזר מע״מ, וחוזרים הביתה.',
+  emergency: 'כשמשהו משתבש: רופא, בית מרקחת, משטרה או דרכון שאבד.'
+};

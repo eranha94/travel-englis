@@ -1,5 +1,5 @@
 // Service worker: שומר את האפליקציה במטמון כדי שתעבוד גם בלי אינטרנט (למשל בטיסה).
-const CACHE = 'travel-english-v6';
+const CACHE = 'travel-english-v7';
 const FILES = ['./', 'index.html', 'app.js', 'data.js', 'config.js', 'cloud.js', 'manifest.webmanifest', 'icon.svg'];
 
 self.addEventListener('install', e => {

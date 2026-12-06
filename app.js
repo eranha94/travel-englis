@@ -26,6 +26,14 @@ const P = {
   key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l2 2M15 8l2 2"/>',
   camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
   card: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 15h4"/>',
+  suitcase: '<rect x="4" y="7" width="16" height="13" rx="2"/><path d="M9 7V4h6v3M4 12h16"/>',
+  shield: '<path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z"/><path d="m9 12 2 2 4-4"/>',
+  seat: '<rect x="6.5" y="3" width="11" height="18" rx="5.5"/><path d="M9.5 8.5h5"/>',
+  belt: '<path d="M3 18h18M4.5 18l1.5-5h12l1.5 5"/><rect x="8" y="6" width="6" height="6" rx="1"/>',
+  home: '<path d="M4 11 12 4l8 7v9H4z"/><path d="M10 20v-5h4v5"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+  book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>',
   phone: '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>'
 };
@@ -34,7 +42,7 @@ const ic = (n, st = '') => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true
 /* ---------- שמירת התקדמות: בדפדפן, ולמשתמש מחובר גם בענן ---------- */
 const KEY = 'travel-english-v1';
 const fresh = p => Object.assign({ level: 0, cards: {}, days: [], xp: 0, today: { d: '', n: 0 }, hideEn: false,
-  goalMin: 10, trip: null, lessons: 0, lastLesson: '', badges: {}, bestStreak: 0, aiChats: 0, goalDays: 0, remindAt: '20:00' }, p || {});
+  goalMin: 10, trip: null, free: false, dlg: {}, stamps: {}, lessons: 0, lastLesson: '', badges: {}, bestStreak: 0, aiChats: 0, goalDays: 0, remindAt: '20:00' }, p || {});
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)) } catch (e) { S = null }
 S = fresh(S);
@@ -65,6 +73,29 @@ const goalN = () => GOALS[S.goalMin] || 20;
 const todayN = () => S.today.d === dstr(new Date()) ? S.today.n : 0;
 const cardsN = () => Object.keys(S.cards).length;
 
+/* ---------- מסלול המסע ---------- */
+const JR = window.JOURNEY || [{ ch: '', ids: SC.map(x => x.id) }];
+const STATIONS = JR.flatMap(c => c.ids.map(id => SC.find(x => x.id === id)).filter(Boolean));
+const SIDE = window.SIDE_STATIONS || [];
+const STORY = window.STORIES || {};
+const chapterOf = id => (JR.find(c => c.ids.includes(id)) || {}).ch || 'תחנה צדדית';
+function stState(sc) {
+  const lvl = Math.max(1, S.level || 1);
+  const idx = sc.phrases.map((_, i) => i).filter(i => sc.phrases[i][0] <= lvl);
+  const learned = idx.filter(i => S.cards[sc.id + '.' + i]).length;
+  const dlg = !!(S.dlg && S.dlg[sc.id]);
+  return { total: idx.length, learned, dlg, complete: learned >= idx.length && dlg };
+}
+const stamped = sc => !!(S.stamps && S.stamps[sc.id]);
+function isOpen(sc) {
+  if (S.free || SIDE.includes(sc.id)) return true;
+  const i = STATIONS.indexOf(sc); if (i <= 0) return true;
+  const prev = STATIONS[i - 1];
+  return stamped(prev) || stState(prev).complete;
+}
+const nextStation = () => STATIONS.find(sc => !stamped(sc) && !stState(sc).complete && isOpen(sc)) || null;
+const INKS = ['var(--tag)', 'var(--blue)', 'var(--ok)', 'var(--plum)'];
+
 /* ---------- הישגים ---------- */
 const BADGES = [
   ['first', 'צעד ראשון', 'התרגול הראשון שלכם', () => S.xp > 0],
@@ -77,7 +108,8 @@ const BADGES = [
   ['streak30', 'חודש של התמדה', 'תרגלתם 30 ימים רצופים', () => S.bestStreak >= 30],
   ['cards25', '25 ביטויים', '25 ביטויים במערכת החזרה', () => cardsN() >= 25],
   ['cards60', '60 ביטויים', '60 ביטויים במערכת החזרה', () => cardsN() >= 60],
-  ['cards130', 'כל הביטויים', 'כל 130 הביטויים במערכת החזרה', () => cardsN() >= SC.reduce((a, x) => a + x.phrases.length, 0)],
+  ['journey', 'המסע הושלם', 'חותמת בכל תחנות המסע', () => STATIONS.every(stamped)],
+  ['cards130', 'כל הביטויים', 'כל הביטויים במערכת החזרה', () => cardsN() >= SC.reduce((a, x) => a + x.phrases.length, 0)],
   ['ai1', 'שוברים את הקרח', 'השיחה הראשונה עם דמות AI', () => S.aiChats >= 1],
   ['ai10', 'מדברים חופשי', '10 שיחות עם דמויות AI', () => S.aiChats >= 10],
   ['explorer', 'מטיילים בכל העולם', 'התחלתם ללמוד בכל התרחישים', () => SC.every(x => x.phrases.some((_, i) => S.cards[x.id + '.' + i]))],
@@ -86,7 +118,12 @@ const BADGES = [
   ['xp1000', '1,000 נקודות', 'צברתם 1,000 נקודות', () => S.xp >= 1000]
 ];
 function checkBadges() {
-  S.badges = S.badges || {};
+  S.badges = S.badges || {}; S.stamps = S.stamps || {};
+  for (const sc of STATIONS) if (!S.stamps[sc.id] && stState(sc).complete) {
+    S.stamps[sc.id] = Date.now();
+    const nx = STATIONS[STATIONS.indexOf(sc) + 1];
+    setTimeout(() => flash('חותמת חדשה בדרכון: ' + sc.he + (nx ? ' · נפתחה התחנה הבאה' : '')), 600);
+  }
   for (const [id, name, , ok] of BADGES) if (!S.badges[id] && ok()) { S.badges[id] = Date.now(); setTimeout(() => flash('הישג חדש: ' + name), 900); }
 }
 function streak() {
@@ -245,6 +282,8 @@ function flash(t) { const f = $('#flash'); f.textContent = t; f.classList.add('o
 let cur = {};
 function route() {
   stopSpeak(); if (cur.cleanup) try { cur.cleanup() } catch (e) {} cur = {};
+  const hh = location.hash.slice(1) || 'home';
+  document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === hh || (a.dataset.nav === 'home' && hh.startsWith('s-'))));
   drawWho();
   if (HOSTED && !(window.Cloud && Cloud.ready)) { view.innerHTML = '<p class="muted">טוען…</p>'; return; }
   if (authMode() && !Cloud.user) return renderAuth();
@@ -356,38 +395,51 @@ function renderAccount() {
 }
 
 function renderHome() {
-  const due = dueCards().length, total = Object.keys(S.cards).length;
+  const due = dueCards().length, ns = nextStation(), done = STATIONS.filter(stamped).length;
+  const name = authMode() && Cloud.user ? Cloud.user.displayName : '';
+  const lessonDone = S.lastLesson === dstr(new Date());
   view.innerHTML = `
-  <section class="pass" aria-label="כרטיס הלמידה שלך">
-    <div class="main">
-      <span class="muted small">כרטיס עלייה · Boarding pass</span>
-      <div class="route"><span><b>HEB</b><small>עברית</small></span><span class="line">${ic('plane')}</span><span><b>ENG</b><small>אנגלית</small></span></div>
-      <div class="fields">
-        <div><span>רמה</span><b>${LEVELS[S.level]}</b></div>
-        <div><span>רצף ימים</span><b>${streak()}</b></div>
-        <div><span>יעד יומי</span><b>${Math.min(todayN(), goalN())}/${goalN()}</b><div class="bar" style="margin-top:4px"><i style="width:${Math.min(100, todayN() / goalN() * 100)}%"></i></div></div>
-        <div><span>נקודות</span><b>${S.xp}</b></div>
-      </div>
-    </div>
-    <div class="stub">
-      <div><span class="small">לחזרה היום</span><div class="big">${due}</div></div>
-      <a class="btn" style="background:#fff;color:#121a2b;border-color:#fff" href="#review">${due ? 'להתחיל חזרה' : 'לחזרה יומית'}</a>
+  <section class="passport" aria-label="הדרכון שלי">
+    <a class="pp-cover" href="#badges"><span class="pp-emb">${ic('plane')}</span><span><small>PASSPORT · דרכון לימוד</small><b>${esc(name || 'המטייל/ת שלנו')}</b></span></a>
+    <div class="pp-stats">
+      <div><span>רמה</span><b>${LEVELS[S.level]}</b></div>
+      <div><span>רצף</span><b>${streak() === 1 ? 'יום אחד' : streak() + ' ימים'}</b></div>
+      <div><span>יעד היום</span><b>${Math.min(todayN(), goalN())}/${goalN()}</b><div class="bar"><i style="width:${Math.min(100, todayN() / goalN() * 100)}%"></i></div></div>
+      <div><span>חותמות</span><b>${done}/${STATIONS.length}</b></div>
     </div>
   </section>
+  ${S.level ? '' : `<div class="note" style="margin-top:14px"><b>לפני שיוצאים:</b> מבחן מיון קצר (12 שאלות, כ-3 דקות) יתאים את המסע לרמה שלכם. <div class="row" style="margin-top:10px"><a class="btn acc" href="#test">למבחן המיון</a></div></div>`}
+  ${ns ? nextCard(ns) : `<section class="next"><div class="next-ill"><span class="stampc">${ic('check')}</span></div><div class="next-body"><span class="small">המסע הושלם</span><h2>יש לכם חותמת בכל התחנות!</h2><p>ממשיכים בחזרה היומית ובשיחות קוליות כדי לשמור על הכול טרי.</p></div></section>`}
+  <div class="duo">
+    <a class="mini" href="#lesson"><span class="mi">${ic('sun')}</span><span><b>שיעור יומי</b><small>${lessonDone ? 'הושלם היום ✓' : S.goalMin + ' דקות, ממשיך את המסע'}</small></span></a>
+    <a class="mini" href="#review"><span class="mi">${ic('book')}</span><span><b>חזרה</b><small>${due ? due + ' ביטויים מחכים' : 'הכול מעודכן'}</small></span></a>
+  </div>
   ${tripCard()}
-  ${lessonCard()}
-  ${S.level ? '' : `<div class="note sec" style="margin-top:16px"><b>מתחילים כאן:</b> מבחן מיון קצר (12 שאלות, כ-3 דקות) יתאים לכם את הביטויים והשיחות לרמה שלכם. <div class="row" style="margin-top:10px"><a class="btn acc" href="#test">למבחן המיון</a><span class="muted small">אפשר גם לדלג ולבחור תרחיש.</span></div></div>`}
-  <section class="sec">
-    <h2>לאן טסים היום?</h2>
-    <p class="muted" style="margin:0">כל יעד הוא מצב אמיתי בטיול: ביטויים לשליפה, דיאלוג לתרגול ושיחה חופשית עם דמות AI.</p>
-    <div class="grid">${SC.map(sc => {
-      const n = sc.phrases.filter((_, i) => S.cards[sc.id + '.' + i]).length;
-      return `<a class="dest" href="#s-${sc.id}"><span class="ico">${ic(sc.icon)}</span><span style="flex:1"><b>${sc.he}</b><span class="en muted small">${sc.en}</span><div class="bar" title="${n} מתוך ${sc.phrases.length} ביטויים בחזרה"><i style="width:${n / sc.phrases.length * 100}%"></i></div></span></a>`;
-    }).join('')}</div>
-  </section>
-  <section class="sec"><div class="row" style="justify-content:space-between"><h2>הישגים</h2><a class="back" href="#badges">כל ההישגים והיעד היומי</a></div>
-    <div class="badges mini">${BADGES.map(b => badgeHtml(b)).join('')}</div></section>
-  <section class="sec note"><b>הסוד: 10 דקות ביום.</b> ביטוי שלם אחד שאומרים בקול שווה יותר מעשר מילים שקוראים. ${total ? `יש לכם ${total} ביטויים במערכת החזרה.` : 'הוסיפו ביטויים לחזרה מתוך כל תרחיש.'} <a href="#method" style="color:var(--blue)">איך השיטה עובדת</a> · <a href="#test" style="color:var(--blue)">מבחן מיון</a> · <a href="#sos" style="color:var(--blue)">שלף חירום</a></section>`;
+  <section class="sec"><h2>מפת המסע</h2><p class="muted" style="margin:2px 0 14px">מהאריזה בבית ועד החזרה הביתה. כל תחנה שמסיימים מקבלת חותמת בדרכון ופותחת את הבאה.</p>${journeyMap()}</section>
+  <a class="dest sosl" href="#s-emergency"><span class="ico">${ic('cross')}</span><span style="flex:1"><b>בעיות ומצבי חירום</b><span class="muted small">תחנה שפתוחה תמיד · <span class="lnk">שלף חירום מהיר</span></span></span></a>
+  <p class="foot muted small"><a href="#method">איך השיטה עובדת</a> · <a href="#test">מבחן מיון</a> · <a href="#sos">שלף חירום</a></p>`;
+  view.querySelector('.sosl .lnk').onclick = e => { e.preventDefault(); location.hash = '#sos'; };
+  view.querySelectorAll('.jn.lock').forEach(a => a.onclick = e => { e.preventDefault(); const k = STATIONS.findIndex(x => x.id === a.dataset.id); flash('התחנה תיפתח אחרי שתסיימו את "' + STATIONS[k - 1].he + '"'); });
+}
+function stepPill(label, val, ok) { return `<span class="pill ${ok ? 'ok' : ''}">${ok ? ic('check') : ''}${label}${val && !ok ? ' ' + val : ''}</span>`; }
+function nextCard(sc) {
+  const st = stState(sc), i = STATIONS.indexOf(sc);
+  return `<section class="next" aria-label="התחנה הבאה">
+    <div class="next-ill"><span class="stampc">${ic(sc.icon)}</span><span class="next-no">תחנה ${i + 1} מתוך ${STATIONS.length}</span></div>
+    <div class="next-body"><span class="small">התחנה הבאה · ${esc(chapterOf(sc.id))}</span><h2>${esc(sc.he)}</h2><p>${esc(STORY[sc.id] || '')}</p>
+      <div class="steps">${stepPill('ביטויים', st.learned + '/' + st.total, st.learned >= st.total)}${stepPill('דיאלוג', '', st.dlg)}${stepPill('חותמת', '', st.complete)}</div>
+      <a class="btn go" href="#s-${sc.id}">${st.learned || st.dlg ? 'ממשיכים בתחנה' : 'יוצאים לדרך'}</a></div>
+  </section>`;
+}
+function journeyMap() {
+  const ns = nextStation(); let n = 0;
+  return `<div class="jmap">${JR.map(c => `<div class="jch"><span class="jch-t">${esc(c.ch)}</span>${c.ids.map(id => {
+    const sc = SC.find(x => x.id === id); if (!sc) return '';
+    const k = n++, st = stState(sc), open = isOpen(sc);
+    const cls = stamped(sc) ? 'done' : sc === ns ? 'cur' : open ? 'open' : 'lock';
+    const sub = cls === 'done' ? 'חותמת בדרכון' : cls === 'cur' ? 'אתם כאן' : cls === 'lock' ? 'נפתח בהמשך' : st.learned + '/' + st.total + ' ביטויים';
+    return `<a class="jn ${cls}" href="#s-${id}" data-id="${id}" style="--ink:${INKS[k % 4]}"><span class="jdot">${cls === 'lock' ? ic('lock') : ic(sc.icon)}</span><span class="jl"><b>${esc(sc.he)}</b><small>${sub}</small></span>${cls === 'done' ? '<span class="jstamp">✓</span>' : ''}</a>`;
+  }).join('')}</div>`).join('')}</div>`;
 }
 
 /* --- מבחן מיון --- */
@@ -398,7 +450,7 @@ function renderTest() {
       const lv = right <= 5 ? 1 : right <= 9 ? 2 : 3;
       S.level = lv; activity(3); checkBadges(); save();
       const tip = ['', 'נתחיל מביטויי מפתח קצרים ומשפטי הישרדות — הם יכסו לכם 80% מהמצבים בטיול.', 'אתם מסתדרים. עכשיו נעבוד על שיחה שוטפת ותגובה מהירה בלי לתרגם בראש.', 'רמה טובה! נתמקד בניואנסים, נימוס, מיקוח ופתרון בעיות מורכבות.'][lv];
-      view.innerHTML = `<div class="qcard"><span class="muted">תוצאה: ${right} מתוך ${PT.length}</span><h2>הרמה שלכם: ${LEVELS[lv]}</h2><p>${tip}</p><div class="row"><a class="btn pri" href="#s-airport">להתחיל מהשדה תעופה</a><a class="btn" href="#home">לכל היעדים</a></div></div>`;
+      view.innerHTML = `<div class="qcard"><span class="muted">תוצאה: ${right} מתוך ${PT.length}</span><h2>הרמה שלכם: ${LEVELS[lv]}</h2><p>${tip}</p><div class="row"><a class="btn pri" href="#home">למפת המסע</a></div></div>`;
       return;
     }
     const [text, opts, ans] = PT[q];
@@ -419,12 +471,22 @@ function renderTest() {
 
 /* --- תרחיש --- */
 function renderScenario(sc) {
-  let tab = 'phrases', filter = S.level || 0, di = 0;
+  if (!isOpen(sc)) {
+    const k = STATIONS.indexOf(sc);
+    view.innerHTML = `<a class="back" href="#home">${ic('back')} למפת המסע</a><div class="qcard" style="margin-top:6px"><span class="stampc" style="--ink:var(--mute)">${ic('lock')}</span><h2 style="margin-top:12px">${esc(sc.he)}</h2><p>התחנה הזאת תיפתח אחרי שתקבלו חותמת ב"${esc(STATIONS[k - 1].he)}". ככה המסע מתקדם לפי סדר הטיול.</p><a class="btn pri" href="#s-${STATIONS[k - 1].id}">לתחנה הקודמת</a></div>`;
+    return;
+  }
+  const st0 = stState(sc);
+  let tab = st0.learned >= st0.total && !st0.dlg ? 'dialog' : 'phrases', filter = S.level || 0, di = 0;
+  const pos = STATIONS.indexOf(sc);
   const shell = () => {
-    view.innerHTML = `<a class="back" href="#home">${ic('back')} כל היעדים</a>
-      <div class="shead"><span class="dest" style="border:0;padding:0;min-height:0"><span class="ico">${ic(sc.icon)}</span></span><div><h1>${sc.he}</h1><span class="en muted">${sc.en}</span></div></div>
-      <div class="tabs" role="tablist">${[['phrases', 'ביטויים'], ['dialog', 'דיאלוג'], ['ai', 'שיחה חופשית עם AI']].map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div>
-      <div id="pane"></div>`;
+    const st = stState(sc), nx = STATIONS[pos + 1];
+    view.innerHTML = `<a class="back" href="#home">${ic('back')} למפת המסע</a>
+      <div class="st-head"><span class="stampc">${ic(sc.icon)}</span><div><span class="small muted">${pos >= 0 ? 'תחנה ' + (pos + 1) + ' · ' : ''}${esc(chapterOf(sc.id))}</span><h1>${sc.he}</h1><span class="en muted">${sc.en}</span></div></div>
+      ${STORY[sc.id] ? `<p class="story">${esc(STORY[sc.id])}</p>` : ''}
+      <div class="tabs" role="tablist">${[['phrases', '1 · ביטויים', st.learned >= st.total], ['dialog', '2 · דיאלוג', st.dlg], ['ai', '3 · שיחה עם הדמות', false]].map(([k, l, ok]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-t="${k}">${l}${ok ? ' ✓' : ''}</button>`).join('')}</div>
+      <div id="pane"></div>
+      ${stamped(sc) && pos >= 0 ? `<div class="note sec row" style="justify-content:space-between"><span><b>יש לכם חותמת בתחנה הזאת.</b> ${nx ? 'התחנה הבאה: ' + esc(nx.he) : 'סיימתם את כל המסע!'}</span>${nx ? `<a class="btn pri" href="#s-${nx.id}">לתחנה הבאה</a>` : ''}</div>` : ''}`;
     view.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { stopSpeak(); tab = b.dataset.t; shell(); });
     ({ phrases, dialog, ai: aiPane })[tab]();
   };
@@ -449,13 +511,13 @@ function renderScenario(sc) {
       <div class="row" style="margin-top:14px"><button class="btn pri" data-all>${ic('plus')} להוסיף את כל הביטויים שבמסך לחזרה</button></div>`;
     pane.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filter = +b.dataset.f; phrases(); });
     pane.querySelector('[data-hide]').onclick = () => { S.hideEn = !S.hideEn; save(); phrases(); };
-    pane.querySelector('[data-all]').onclick = () => { let n = 0; list.forEach(({ i }) => { if (addCard(sc.id + '.' + i)) n++; }); flash(n ? `נוספו ${n} ביטויים לחזרה` : 'כל הביטויים כבר בחזרה'); phrases(); };
+    pane.querySelector('[data-all]').onclick = () => { const was = stamped(sc); let n = 0; list.forEach(({ i }) => { if (addCard(sc.id + '.' + i)) n++; }); flash(n ? `נוספו ${n} ביטויים לחזרה` : 'כל הביטויים כבר בחזרה'); if (!afterProgress(sc, was)) shell(); };
     pane.querySelectorAll('.ph').forEach(el => {
       const { p } = phraseById(el.dataset.id), en = el.querySelector('.en');
       en.onclick = () => en.classList.remove('hidden-en');
       el.querySelector('[data-play]').onclick = () => speak(p[1]);
       el.querySelector('[data-slow]').onclick = () => speak(p[1], true);
-      el.querySelector('[data-add]').onclick = () => { addCard(el.dataset.id); flash('נוסף לחזרה'); phrases(); };
+      el.querySelector('[data-add]').onclick = () => { const was = stamped(sc); addCard(el.dataset.id); flash('נוסף לחזרה'); if (!afterProgress(sc, was)) shell(); };
       el.querySelector('[data-try]').onclick = () => {
         const box = el.querySelector('[data-say]');
         if (box.innerHTML) { box.innerHTML = ''; return; }
@@ -494,7 +556,7 @@ function renderScenario(sc) {
     const bubble = (l, k) => `<div class="msg ${l[0]}"><span class="who">${l[0] === 'you' ? 'אתם' : 'הצד השני'}</span><span class="en" lang="en">${esc(l[1])}</span><span class="he">${esc(l[2])}</span><div class="mt"><button class="ib" data-pl="${k}" aria-label="השמעה">${ic('speaker')}</button><button class="ib" data-pls="${k}" aria-label="השמעה איטית">${ic('slow')}</button></div></div>`;
     async function advance() {
       while (step < L.length && L[step][0] === 'them') { step++; draw(); await speak(L[step - 1][1]); if (mode !== 'role') return; }
-      if (step >= L.length) { $('#stage').innerHTML = `<div class="prompt"><b>סיימתם את הדיאלוג!</b> נסו עכשיו את אותו מצב בשיחה חופשית עם AI.<div class="row" style="margin-top:10px"><button class="btn pri" data-again>שוב</button><button class="btn acc" data-goai>לשיחה עם AI</button></div></div>`; activity(2);
+      if (step >= L.length) { $('#stage').innerHTML = `<div class="prompt"><b>סיימתם את הדיאלוג!</b> נסו עכשיו את אותו מצב בשיחה חופשית עם AI.<div class="row" style="margin-top:10px"><button class="btn pri" data-again>שוב</button><button class="btn acc" data-goai>לשיחה עם הדמות</button></div></div>`; const was = stamped(sc); S.dlg = S.dlg || {}; S.dlg[sc.id] = 1; activity(2); afterProgress(sc, was);
         $('#stage [data-again]').onclick = () => { step = 0; draw(); advance(); };
         $('#stage [data-goai]').onclick = () => { tab = 'ai'; shell(); }; return; }
       const line = L[step];
@@ -712,8 +774,28 @@ async function callSummary(sc, lv, log, turns, dur) {
   } catch (e) { const fb = $('#fb'); if (fb) fb.textContent = 'לא הצלחנו להכין משוב הפעם.'; }
 }
 
+function afterProgress(sc, was = stamped(sc)) {
+  checkBadges(); save();
+  if (!was && stamped(sc) && STATIONS.includes(sc)) { stampModal(sc); return true; }
+  return false;
+}
+function stampModal(sc) {
+  const nx = STATIONS[STATIONS.indexOf(sc) + 1];
+  const d = document.createElement('div'); d.className = 'modal';
+  d.innerHTML = `<div class="modal-box" role="dialog" aria-label="חותמת חדשה"><div class="bigstamp"><span>${ic(sc.icon)}</span><b></b><small>${new Date().toLocaleDateString('he-IL')}</small></div>
+    <h2>חותמת חדשה בדרכון!</h2><p>${nx ? 'נפתחה התחנה הבאה: <b></b>' : 'סיימתם את כל המסע. כל הכבוד!'}</p>
+    <div class="row" style="justify-content:center">${nx ? `<a class="btn pri" href="#s-${nx.id}">לתחנה הבאה</a>` : ''}<button class="btn" data-x>${nx ? 'להישאר כאן' : 'סגירה'}</button></div></div>`;
+  d.querySelector('.bigstamp b').textContent = sc.he;
+  if (nx) d.querySelector('p b').textContent = nx.he;
+  const close = () => d.remove();
+  d.querySelector('[data-x]').onclick = () => { close(); route(); };
+  d.querySelectorAll('a').forEach(a => a.addEventListener('click', close));
+  document.body.appendChild(d);
+  setTimeout(() => $('#flash').classList.remove('on'), 700);
+}
+
 function roleHe(sc) {
-  return { airport: 'פקיד ביקורת גבולות / דלפק צ׳ק-אין', hotel: 'פקידת קבלה במלון', restaurant: 'מלצר', transport: 'נהג מונית / קופאי ברכבת', directions: 'מקומי ברחוב', shopping: 'מוכר בשוק', emergency: 'רוקחת / שוטר', smalltalk: 'מטייל אחר בהוסטל', carrental: 'נציג השכרת רכב', sightseeing: 'קופאי במוזיאון / מדריך', money: 'פקיד בנק / חלפן', connect: 'מוכר בחנות סלולר', activities: 'נציג טיולים מאורגנים' }[sc.id] || 'דמות מקומית';
+  return { airport: 'פקיד ביקורת גבולות / דלפק צ׳ק-אין', hotel: 'פקידת קבלה במלון', restaurant: 'מלצר', transport: 'נהג מונית / קופאי ברכבת', directions: 'מקומי ברחוב', shopping: 'מוכר בשוק', emergency: 'רוקחת / שוטר', smalltalk: 'מטייל אחר בהוסטל', carrental: 'נציג השכרת רכב', packing: 'נציגת הזמנות במלון', security: 'מאבטח בשדה התעופה', plane: 'דיילת', arrival: 'נציג שירותי מזוודות', departure: 'פקיד קבלה בצ׳ק-אאוט', sightseeing: 'קופאי במוזיאון / מדריך', money: 'פקיד בנק / חלפן', connect: 'מוכר בחנות סלולר', activities: 'נציג טיולים מאורגנים' }[sc.id] || 'דמות מקומית';
 }
 
 /* --- חזרה יומית --- */
@@ -756,7 +838,7 @@ function renderReview() {
 /* --- שיעור יומי --- */
 function nextUnit() {
   const lvl = Math.max(1, S.level || 1), t = tripInfo();
-  const order = t && t.active ? t.focus.concat(SC.filter(x => !t.focus.includes(x))) : SC;
+  const order = t && t.active ? t.focus.concat(STATIONS.filter(x => !t.focus.includes(x))) : STATIONS.filter(isOpen);
   const size = t && t.active ? t.perDay : 3;
   for (const pass of [lvl, 3]) for (const sc of order) {
     const c = sc.phrases.map((p, i) => ({ sc, p, i, id: sc.id + '.' + i })).filter(x => x.p[0] <= pass && !S.cards[x.id]);
@@ -778,7 +860,12 @@ function renderLesson() {
   u.fresh.forEach(x => steps.push({ t: 'learn', x }));
   due.forEach(id => { const r = phraseById(id); if (r) steps.push({ t: 'review', id, x: { sc: r.sc, p: r.p, id } }); });
   u.fresh.forEach(x => steps.push({ t: 'quiz', x }));
-  if (!steps.length) { view.innerHTML = `<div class="qcard"><h2>למדתם הכול ואין כרגע מה לחזור!</h2><p>נסו שיחה חופשית עם דמות AI באחד התרחישים.</p><a class="btn pri" href="#home">לכל היעדים</a></div>`; return; }
+  if (!steps.length) {
+    const ns = nextStation();
+    view.innerHTML = ns ? `<div class="qcard"><h2>כל הביטויים של התחנה נלמדו</h2><p>כדי לקבל חותמת בדרכון ולפתוח את התחנה הבאה, תרגלו את הדיאלוג ב"${esc(ns.he)}".</p><a class="btn pri" href="#s-${ns.id}">לדיאלוג</a></div>`
+      : `<div class="qcard"><h2>למדתם הכול ואין כרגע מה לחזור!</h2><p>נסו שיחה קולית עם אחת הדמויות.</p><a class="btn pri" href="#home">למפת המסע</a></div>`;
+    return;
+  }
   let k = 0, good = 0;
   const head = () => `<div class="row" style="justify-content:space-between"><span class="muted">שיעור יומי${u.sc ? ' · ' + esc(u.sc.he) : ''} · ${k + 1}/${steps.length}</span><a class="back" href="#home">יציאה</a></div><div class="bar"><i style="width:${k / steps.length * 100}%"></i></div>`;
   const next = () => { k++; draw(); };
@@ -838,7 +925,7 @@ const TRIP_TYPES = {
   business: ['נסיעת עסקים', ['smalltalk', 'transport', 'connect', 'hotel']],
   backpack: ['תרמילאות', ['smalltalk', 'transport', 'money', 'activities']]
 };
-const TRIP_BASE = ['airport', 'hotel', 'transport', 'restaurant', 'emergency', 'money', 'connect'];
+const TRIP_BASE = ['packing', 'airport', 'security', 'plane', 'arrival', 'transport', 'hotel', 'restaurant', 'emergency', 'money', 'connect', 'departure'];
 const SURVIVAL = [
   ["I don't understand.", 'אני לא מבין.'],
   ['Could you speak more slowly, please?', 'אפשר לדבר לאט יותר, בבקשה?'],
@@ -855,7 +942,7 @@ function tripInfo() {
   const daysLeft = Math.round((d - today) / 864e5);
   const ids = []; (t.types || []).forEach(k => TRIP_TYPES[k] && TRIP_TYPES[k][1].forEach(x => ids.includes(x) || ids.push(x)));
   TRIP_BASE.forEach(x => ids.includes(x) || ids.push(x));
-  const focus = ids.map(id => SC.find(x => x.id === id)).filter(Boolean);
+  const focus = ids.map(id => SC.find(x => x.id === id)).filter(Boolean).sort((a, b) => (STATIONS.indexOf(a) + 99) % 99 - (STATIONS.indexOf(b) + 99) % 99);
   const lvl = Math.max(1, S.level || 1);
   const all = []; focus.forEach(sc => sc.phrases.forEach((p, i) => { if (p[0] <= lvl) all.push(sc.id + '.' + i); }));
   const learned = all.filter(id => S.cards[id]).length, left = all.length - learned;
@@ -931,15 +1018,18 @@ function renderSOS() {
 }
 
 /* --- הישגים, יעד ותזכורת --- */
-function badgeHtml([id, name, desc]) {
+function badgeHtml([id, name, desc], k = 0) {
   const on = S.badges && S.badges[id];
-  return `<div class="badge ${on ? 'on' : ''}" title="${esc(desc)}"><span class="medal">${on ? ic('check') : ''}</span><b>${esc(name)}</b><small>${esc(desc)}</small></div>`;
+  return `<div class="badge ${on ? 'on' : ''}" title="${esc(desc)}" style="--ink:${INKS[k % 4]};--rot:${(k % 5 - 2) * 4}deg"><span class="medal">${on ? ic('check') : ''}</span><b>${esc(name)}</b><small>${esc(desc)}</small></div>`;
 }
 function renderBadges() {
   const n = BADGES.filter(b => S.badges && S.badges[b[0]]).length;
   view.innerHTML = `<a class="back" href="#home">${ic('back')} חזרה</a>
-    <h1 style="font-size:clamp(28px,5vw,40px);margin:6px 0 4px">ההישגים שלי</h1><p class="muted" style="margin-top:0">${n} מתוך ${BADGES.length} · שיא רצף: ${S.bestStreak || 0} ימים · ${S.lessons || 0} שיעורים</p>
-    <div class="badges">${BADGES.map(b => badgeHtml(b)).join('')}</div>
+    <h1 style="font-size:clamp(28px,5vw,40px);margin:6px 0 4px">הדרכון שלי</h1><p class="muted" style="margin-top:0">${STATIONS.filter(stamped).length} חותמות מסע · ${n} הישגים · שיא רצף: ${S.bestStreak || 0} ימים · ${S.lessons || 0} שיעורים</p>
+    <section class="pp-page"><h2>חותמות המסע</h2><div class="stamps">${STATIONS.map((sc, k) => `<a class="pstamp ${stamped(sc) ? 'on' : ''}" href="#s-${sc.id}" style="--ink:${INKS[k % 4]};--rot:${(k % 5 - 2) * 5}deg"><span>${ic(sc.icon)}</span><b>${esc(sc.he)}</b><small>${stamped(sc) ? new Date(S.stamps[sc.id]).toLocaleDateString('he-IL') : 'עוד לא'}</small></a>`).join('')}</div></section>
+    <section class="pp-page"><h2>הישגים</h2><div class="badges">${BADGES.map((b, k) => badgeHtml(b, k)).join('')}</div></section>
+    <section class="sec qcard"><h2 style="margin:0 0 6px">סדר התחנות</h2><p class="muted" style="margin-top:0">כברירת מחדל התחנות נפתחות לפי סדר הטיול. מי שכבר מרגיש בטוח יכול לפתוח את כולן.</p>
+      <button class="chip ${S.free ? 'on' : ''}" id="free">${S.free ? '✓ ' : ''}מעבר חופשי בין כל התחנות</button></section>
     <section class="sec qcard"><h2 style="margin:0 0 6px">היעד היומי</h2><p class="muted" style="margin-top:0">כמה זמן ביום אתם רוצים להקדיש?</p>
       <div class="row">${[5, 10, 20].map(m => `<button class="chip ${S.goalMin === m ? 'on' : ''}" data-goal="${m}">${m} דקות</button>`).join('')}</div>
       <h2 style="margin:22px 0 6px">תזכורת יומית</h2><p class="muted" style="margin-top:0">מוסיפים ליומן בטלפון אירוע יומי חוזר עם התראה וקישור ישיר לשיעור.</p>
@@ -947,6 +1037,7 @@ function renderBadges() {
       <button class="btn pri" id="ics">${ic('plus')} הוספה ליומן</button></div>
       <p class="muted small" id="icsMsg"></p></section>`;
   view.querySelectorAll('[data-goal]').forEach(b => b.onclick = () => { S.goalMin = +b.dataset.goal; save(); renderBadges(); flash('היעד עודכן ל-' + S.goalMin + ' דקות ביום'); });
+  $('#free').onclick = () => { S.free = !S.free; save(); renderBadges(); flash(S.free ? 'כל התחנות פתוחות' : 'התחנות נפתחות לפי הסדר'); };
   $('#ics').onclick = () => {
     const t = ($('#rt').value || '20:00').split(':'); S.remindAt = $('#rt').value; save();
     const d = new Date(); d.setHours(+t[0], +t[1], 0, 0); if (d < new Date()) d.setDate(d.getDate() + 1);

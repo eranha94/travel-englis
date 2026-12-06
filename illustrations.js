@@ -100,7 +100,7 @@
         <rect x="194" y="160" width="46" height="10" rx="2" fill="#9aa4b0"/>
         <g class="bag"><rect x="198" y="118" width="38" height="44" rx="5" fill="#c2463a"/><rect x="210" y="110" width="14" height="10" rx="3" fill="none" stroke="#7a2e26" stroke-width="3"/><rect x="206" y="128" width="22" height="5" rx="2" fill="#f2d16b"/></g>
         <rect x="202" y="172" width="30" height="8" rx="2" fill="#1d2330"/><text class="kg" x="217" y="179" text-anchor="middle" font-family="Rubik,monospace" font-size="7" fill="#7cf29a">23.0kg</text>`,
-      bubbles: { them: [4, 6], you: [52, 4] }
+      bubbles: { them: [4, 6], you: [44, 18] }
     })
   };
 

@@ -493,7 +493,7 @@ function renderScenario(sc) {
     if (!say) return;
     const pos = ILLU.bubblePos(sc.id)[say.who] || [4, 4];
     const b = document.createElement('div');
-    b.className = 'sbub ' + (say.think ? 'think ' : 'talk ') + say.who;
+    b.className = 'sbub ' + (say.think ? 'sb-think ' : 'sb-talk ') + say.who;
     b.style.left = pos[0] + '%'; b.style.top = pos[1] + '%';
     b.textContent = say.text;
     if (!say.think) { b.lang = 'en'; b.dir = 'ltr'; }

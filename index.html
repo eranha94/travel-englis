@@ -333,9 +333,9 @@ main{max-width:880px;margin:auto;padding:20px max(4vw,14px) 60px}
 .scene .wave-arm{animation:wave 5s ease-in-out infinite;transform-origin:100% 100%}
 @keyframes wave{0%,85%,100%{transform:none}90%{transform:rotate(-8deg)}95%{transform:rotate(4deg)}}
 .sbub{position:absolute;width:max-content;max-width:46%;padding:6px 10px;font-size:13px;line-height:1.3;border:2px solid #2a2420;border-radius:14px;background:#fff;color:#1e2235;box-shadow:2px 2px 0 #2a2420;animation:bub .35s cubic-bezier(.2,1.6,.4,1) both;z-index:2;font-weight:500}
-.sbub.talk::after{content:"";position:absolute;bottom:-9px;inset-inline-start:22px;border:8px solid transparent;border-top-color:#2a2420;border-bottom:0}
-.sbub.talk.you::after{inset-inline-start:auto;inset-inline-end:22px}
-.sbub.think{background:#f1ecff;color:#2a2340;border:2px dashed #6b4a9a;border-radius:20px;box-shadow:none;direction:rtl}
+.sbub.sb-talk::after{content:"";position:absolute;bottom:-9px;inset-inline-start:22px;border:8px solid transparent;border-top-color:#2a2420;border-bottom:0}
+.sbub.sb-talk.you::after{inset-inline-start:auto;inset-inline-end:22px}
+.sbub.sb-think{background:#f1ecff;color:#2a2340;border:2px dashed #6b4a9a;border-radius:20px;box-shadow:none;direction:rtl}
 @keyframes bub{from{transform:scale(.3) translateY(10px);opacity:0}}
 @media(max-width:420px){.sbub{font-size:11.5px;padding:4px 8px;max-width:52%}}
 .flash{position:fixed;inset-inline:0;bottom:18px;margin:auto;width:max-content;max-width:92vw;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none}

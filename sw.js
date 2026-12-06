@@ -1,7 +1,7 @@
 // Offline app shell. Never serve HTML in place of scripts or JSON.
-const CACHE = 'travel-english-v13';
+const CACHE = 'travel-english-v14';
 const PREFIX = 'travel-english-';
-const SHELL = ['index.html', 'app.js', 'data.js', 'illustrations.js', 'config.js', 'cloud.js', 'progress.js', 'manifest.webmanifest', 'icon.svg'];
+const SHELL = ['index.html', 'journal.css', 'app.js', 'data.js', 'illustrations.js', 'config.js', 'cloud.js', 'progress.js', 'manifest.webmanifest', 'icon.svg'];
 const SHELL_URLS = new Set(SHELL.map(file => new URL(file, self.registration.scope).href));
 const FIREBASE_CONFIG = '/__/firebase/init.json';
 

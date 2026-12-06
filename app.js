@@ -559,14 +559,14 @@ function renderHome() {
   const today = dstr(new Date());
   // 1. איך לפנות
   if (!S.gender) {
-    view.innerHTML = `<div class="solo"><span class="stampc">${ic('plane')}</span><h1>איך לפנות אליך?</h1><p>ככה נתאים את כל הניסוחים.</p>
+    view.innerHTML = `<div class="solo journal-entry"><span class="entry-label" lang="en" dir="ltr">TRAVEL ENGLISH · DEPARTURE</span><span class="stampc">${ic('plane')}</span><h1>איך לפנות אליך?</h1><p>ככה נתאים את כל הניסוחים.</p>
       <div class="solo-actions"><button class="btn pri big" data-sg="m">מטייל (לשון זכר)</button><button class="btn pri big" data-sg="f">מטיילת (לשון נקבה)</button></div></div>`;
     view.querySelectorAll('[data-sg]').forEach(b => b.onclick = () => { setGender(b.dataset.sg); renderHome(); });
     return;
   }
   // 2. ברוכים הבאים: כולם מתחילים במסע 1
   if (!S.level) {
-    view.innerHTML = `<div class="solo"><span class="stampc">${ic('suitcase')}</span><h1>${G('ברוך הבא', 'ברוכה הבאה')}${name ? ', ' + esc(name) : ''}!</h1><p>${G('מתחילים מהבסיס. מי שכבר יודע, יתקדם מהר.', 'מתחילות מהבסיס. מי שכבר יודעת, תתקדם מהר.')}</p>
+    view.innerHTML = `<div class="solo journal-entry"><span class="entry-label" lang="en" dir="ltr">TRAVEL ENGLISH · DEPARTURE</span><span class="stampc">${ic('suitcase')}</span><h1>${G('ברוך הבא', 'ברוכה הבאה')}${name ? ', ' + esc(name) : ''}!</h1><p>${G('מתחילים מהבסיס. מי שכבר יודע, יתקדם מהר.', 'מתחילות מהבסיס. מי שכבר יודעת, תתקדם מהר.')}</p>
       <div class="solo-actions"><button class="btn pri big" id="start">יוצאים למסע</button></div></div>`;
     $('#start').onclick = () => { S.level = 1; checkBadges(); save(); location.hash = '#go-' + STATIONS[0].id; };
     return;
@@ -606,18 +606,31 @@ function renderHome() {
     return;
   }
   const st = stState(ns), comicNs = !!(window.ILLU && ILLU.has(ns.id));
-  view.innerHTML = `<div class="solo">
-    ${comicNs ? `<figure class="scene" id="scene">${ILLU.scene(ns.id, S.avatar || S.gender || 'm', {})}</figure>` : `<span class="stampc">${ic(ns.icon)}</span>`}
-    <span class="solo-kicker">מסע ${JN()} · תחנה ${STATIONS.indexOf(ns) + 1}/${STATIONS.length}</span><h1>${esc(ns.he)}</h1><p>${esc(STORY[ns.id] || '')}</p>
-    <div class="solo-actions"><a class="btn pri big" href="#go-${ns.id}">${st.learned || st.dlg ? 'להמשיך' : 'יוצאים לדרך'}</a></div>${meta}</div>`;
+  const pos = STATIONS.indexOf(ns) + 1, total = STATIONS.length, stamps = STATIONS.filter(sc => stamped(sc)).length;
+  const code = 'J' + JN() + '–' + String(pos).padStart(2, '0');
+  view.innerHTML = `<div class="journal-home">
+    <header class="journal-heading"><div><div class="journal-eyebrow"><span lang="en" dir="ltr">TRAVEL ENGLISH / FIELD NOTES</span></div><h1>המסע שלך</h1><p>אנגלית שלומדים בדרך, תחנה אחר תחנה.</p></div><div class="journal-edition"><span>מסע</span><b>${String(JN()).padStart(2,'0')}</b><small>${LEVELS[JN()]}</small></div></header>
+    <div class="journal-spread">
+      <article class="journey-ticket" aria-label="התחנה הבאה">
+        <div class="ticket-top"><span>התחנה הבאה · ${esc(chapterOf(ns.id))}</span><b dir="ltr">${code}</b></div>
+        <div class="ticket-art">${comicNs ? `<figure class="scene">${ILLU.scene(ns.id, S.avatar || S.gender || 'm', {})}</figure>` : `<div class="ticket-compass"><svg viewBox="0 0 360 170" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="180" cy="85" r="68"/><circle cx="180" cy="85" r="54" stroke-dasharray="2 6"/><path d="M180 7v18m0 120v18M102 85h18m120 0h18M126 31l12 12m84 84 12 12m0-108-12 12m-84 84-12 12"/><path d="M12 135Q88 158 110 104T180 85T250 61T348 35" stroke-dasharray="5 7" stroke-width="2"/><circle cx="12" cy="135" r="4"/><circle cx="348" cy="35" r="4"/></g></svg><span>${ic(ns.icon)}</span></div>`}<div class="ticket-postmark" aria-hidden="true"><span>TRAVEL</span><b>${String(pos).padStart(2,'0')}</b><span>ENGLISH</span></div></div>
+        <div class="ticket-copy"><span class="ticket-en" lang="en" dir="ltr">${esc(ns.en)}</span><h2>${esc(ns.he)}</h2><p>${esc(STORY[ns.id] || '')}</p><a class="btn ticket-action" href="#go-${ns.id}">${st.learned || st.dlg ? 'להמשיך במסע' : 'יוצאים לדרך'}<span aria-hidden="true">←</span></a></div>
+        <footer class="ticket-stub"><div><span>תחנה</span><b dir="ltr">${String(pos).padStart(2,'0')} / ${total}</b></div><div><span>ביטויים</span><b dir="ltr">${st.learned} / ${st.total}</b></div><div class="ticket-barcode" aria-hidden="true"></div></footer>
+      </article>
+      <aside class="journal-rail">
+        <section class="journal-ledger" aria-label="התקדמות במסע"><div class="ledger-head"><span>יומן המסע</span><span dir="ltr">LOG / ${JN()}</span></div><div class="ledger-big"><b>${stamps}<small>/${total}</small></b><span>חותמות<br>בדרכון</span></div><div class="ledger-route" aria-hidden="true">${STATIONS.map(sc => `<i class="${stamped(sc) ? 'filled' : sc === ns ? 'here' : ''}"></i>`).join('')}</div><a class="ledger-link" href="#map">למסלול המלא <span aria-hidden="true">←</span></a></section>
+        ${meta}
+      </aside>
+    </div>
+  </div>`;
 }
 function renderMap() {
   const L = JN();
-  view.innerHTML = `<h1 class="pg-t">מסע ${L} · ${LEVELS[L]}</h1><p class="muted" style="margin:2px 0 14px">כל תחנה פותחת את הבאה. בסוף המסע מחכה אוצר מילים חדש.</p>
+  view.innerHTML = `<div class="journal-map"><header class="journal-heading"><div><div class="journal-eyebrow" lang="en" dir="ltr">TRAVEL ENGLISH / ITINERARY</div><h1>מסע ${L} · ${LEVELS[L]}</h1><p>כל תחנה פותחת את הבאה. בסוף המסע מחכה אוצר מילים חדש.</p></div><div class="journal-edition"><span>חותמות</span><b>${STATIONS.filter(sc => stamped(sc)).length}</b><small>מתוך ${STATIONS.length}</small></div></header>
     <div class="row" style="margin-bottom:12px">${[1, 2, 3].map(n => `<span class="pill ${n < L || (n === L && journeyDone(n) && vocabDone(n)) ? 'ok' : ''}" style="${n === L ? 'border-color:var(--tag);color:var(--tag)' : ''}">${n < L ? ic('check') : ''}מסע ${n}</span>`).join('')}</div>
     ${tripCard()}<div style="height:10px"></div>${journeyMap()}
     <a class="dest sosl" href="#s-emergency"><span class="ico">${ic('cross')}</span><span style="flex:1"><b>בעיות ומצבי חירום</b><span class="muted small">פתוח תמיד</span></span></a>
-    <p class="foot muted small"><a href="#sos">שלף חירום</a> · <a href="#method">איך השיטה עובדת</a></p>`;
+    <p class="foot muted small"><a href="#sos">שלף חירום</a> · <a href="#method">איך השיטה עובדת</a></p></div>`;
   view.querySelectorAll('.jn').forEach(a => { if (!a.classList.contains('lock')) a.href = '#go-' + a.dataset.id; });
   view.querySelectorAll('.jn.lock').forEach(a => a.onclick = e => { e.preventDefault(); const k = STATIONS.findIndex(x => x.id === a.dataset.id); flash('נפתח אחרי "' + STATIONS[k - 1].he + '"'); });
 }
@@ -628,8 +641,9 @@ function flow(steps, exit) {
   document.body.classList.add('in-flow');
   const draw = () => {
     stopSpeak();
-    view.innerHTML = `<div class="flow"><div class="fl-top"><a class="fl-x" href="${exit}" aria-label="יציאה">✕</a><div class="bar"><i style="width:${Math.round(k / steps.length * 100)}%"></i></div></div><div class="fl-body"></div></div>`;
-    steps[k](view.querySelector('.fl-body'), next);
+    view.innerHTML = `<div class="flow"><div class="fl-top"><a class="fl-x" href="${exit}" aria-label="יציאה">✕</a><div class="bar flow-progress" role="progressbar" aria-label="התקדמות בתחנה" aria-valuemin="0" aria-valuemax="${steps.length}" aria-valuenow="${k+1}"><i style="--from:${k / steps.length};--to:${(k+1) / steps.length}"></i></div><span class="flow-count" dir="ltr">${k+1}/${steps.length}</span></div><div class="fl-body"></div></div>`;
+    const body = view.querySelector('.fl-body'), step = k;
+    steps[k](body, () => { if (body.isConnected && k === step) next(); });
     scrollTo(0, 0);
   };
   const next = () => { k++; if (k < steps.length) draw(); };
@@ -691,7 +705,7 @@ function testOut(sc, items, DL) {
       S.dlg = S.dlg || {}; S.dlg[skey(sc)] = 1; activity(3); checkBadges(); save();
       setTimeout(() => $('#flash').classList.remove('on'), 700);
       const nx = STATIONS[STATIONS.indexOf(sc) + 1];
-      el.innerHTML = `<div class="bigstamp"><span>${ic(sc.icon)}</span><b></b><small>${new Date().toLocaleDateString('he-IL')}</small></div><h1>קפיצה מוצלחת!</h1><p>${G('ידעת', 'ידעת')} הכול. החותמת שלך.</p>
+      el.innerHTML = `<div class="bigstamp stamp-fresh"><span>${ic(sc.icon)}</span><b></b><small>${new Date().toLocaleDateString('he-IL')}</small></div><h1>קפיצה מוצלחת!</h1><p>${G('ידעת', 'ידעת')} הכול. החותמת שלך.</p>
         <div class="solo-actions">${nx ? `<a class="btn pri big" href="#go-${nx.id}">לתחנה הבאה</a>` : `<a class="btn pri big" href="#home">לאוצר המילים של המסע</a>`}</div>`;
       el.querySelector('.bigstamp b').textContent = sc.he;
     } else {
@@ -804,7 +818,7 @@ function renderGo(sc) {
       $('#tr').onclick = () => { $('#he').hidden = false; $('#tr').hidden = true; };
       $('#pl').onclick = () => speak(l[1]);
       $('#n').onclick = next;
-      setTimeout(() => { if (comic) goScene(sc, { them: 'talk' }, { who: 'them', text: l[1] }); speak(l[1]).then(() => { if (comic) goScene(sc, { them: 'neutral' }); }); }, 300);
+      setTimeout(() => { if (!el.isConnected) return; if (comic) goScene(sc, { them: 'talk' }, { who: 'them', text: l[1] }); speak(l[1]).then(() => { if (comic && el.isConnected) goScene(sc, { them: 'neutral' }); }); }, 300);
     } else {
       el.innerHTML = hard
         ? `${pic()}<div class="thought big" data-raw id="th">?</div><span class="muted small">מה הייתם עונים? אמרו את זה באנגלית.</span><button class="linkb" id="hint">רמז בעברית</button>`
@@ -813,10 +827,10 @@ function renderGo(sc) {
         <div id="sb"></div><div id="rs"></div>
         <div class="solo-actions"><button class="btn big" id="sh">הצג תשובה</button><button class="btn pri big" id="n" hidden>המשך</button></div>`;
       const hb = $('#hint'); if (hb) hb.onclick = () => { $('#th').textContent = heb(l[2]); hb.remove(); };
-      if (comic) setTimeout(() => goScene(sc, { you: 'think' }, { who: 'you', text: hard ? '…?' : heb(l[2]), think: true }), 300);
+      if (comic) setTimeout(() => el.isConnected && goScene(sc, { you: 'think' }, { who: 'you', text: hard ? '…?' : heb(l[2]), think: true }), 300);
       const done = pct => {
         $('#sh').hidden = true; const nb = $('#n'); nb.hidden = false; nb.focus();
-        if (comic) { goScene(sc, { you: 'talk' }, { who: 'you', text: l[1] }); setTimeout(() => goScene(sc, { them: pct >= 70 ? 'happy' : pct == null ? 'neutral' : 'confused', you: pct >= 70 ? 'happy' : 'neutral' }), 900); }
+        if (comic) { goScene(sc, { you: 'talk' }, { who: 'you', text: l[1] }); setTimeout(() => el.isConnected && goScene(sc, { them: pct >= 70 ? 'happy' : pct == null ? 'neutral' : 'confused', you: pct >= 70 ? 'happy' : 'neutral' }), 900); }
       };
       sayBox($('#sb'), said => { const r = resultHtml(l[1], said); $('#rs').innerHTML = r.html; activity(); done(r.pct); }, 'אמרו את זה בקול…');
       $('#sh').onclick = () => { $('#rs').innerHTML = `<div class="fl-en en" lang="en">${esc(l[1])}</div>`; speak(l[1]); done(null); };
@@ -828,7 +842,7 @@ function renderGo(sc) {
     const was = stamped(sc); S.dlg = S.dlg || {}; S.dlg[skey(sc)] = 1; activity(2);
     checkBadges(); save(); setTimeout(() => $('#flash').classList.remove('on'), 700);
     const nx = STATIONS[STATIONS.indexOf(sc) + 1], got = stamped(sc);
-    el.innerHTML = got ? `<div class="bigstamp"><span>${ic(sc.icon)}</span><b></b><small>${new Date().toLocaleDateString('he-IL')}</small></div>
+    el.innerHTML = got ? `<div class="bigstamp ${was ? '' : 'stamp-fresh'}"><span>${ic(sc.icon)}</span><b></b><small>${new Date().toLocaleDateString('he-IL')}</small></div>
         <h1>${was ? 'עוד סיבוב הושלם!' : 'חותמת חדשה בדרכון!'}</h1><p>${nx ? 'התחנה הבאה: ' + esc(nx.he) + '.' : 'סיימתם את מסע ' + JN() + '!'}</p>
         <div class="solo-actions">${nx ? `<a class="btn pri big" href="#go-${nx.id}">לתחנה הבאה</a>` : `<a class="btn pri big" href="#home">לאוצר המילים של המסע</a>`}<a class="linkb" href="#s-${sc.id}">שיחה חופשית עם הדמות</a></div>`
       : `<span class="stampc">${ic('check')}</span><h1>כל הכבוד!</h1><p>נשארו עוד ביטויים בתחנה לפני החותמת.</p><div class="solo-actions"><a class="btn pri big" href="#go-${sc.id}">להמשיך</a></div>`;
@@ -849,12 +863,12 @@ function nextCard(sc) {
 }
 function journeyMap() {
   const ns = nextStation(); let n = 0;
-  return `<div class="jmap">${JR.map(c => `<div class="jch"><span class="jch-t">${esc(c.ch)}</span>${c.ids.map(id => {
+  return `<div class="jmap">${JR.map(c => `<div class="jch"><span class="jch-t"><span aria-hidden="true">${String(JR.indexOf(c)+1).padStart(2,'0')}</span>${esc(c.ch)}</span>${c.ids.map(id => {
     const sc = SC.find(x => x.id === id); if (!sc) return '';
     const k = n++, st = stState(sc), open = isOpen(sc);
     const cls = stamped(sc) ? 'done' : sc === ns ? 'cur' : open ? 'open' : 'lock';
     const sub = cls === 'done' ? 'חותמת בדרכון' : cls === 'cur' ? 'אתם כאן' : cls === 'lock' ? 'נפתח בהמשך' : st.learned + '/' + st.total + ' ביטויים';
-    return `<a class="jn ${cls}" href="#s-${id}" data-id="${id}" style="--ink:${INKS[k % 4]}"><span class="jdot">${cls === 'lock' ? ic('lock') : ic(sc.icon)}</span><span class="jl"><b>${esc(sc.he)}</b><small>${sub}</small></span>${cls === 'done' ? '<span class="jstamp">✓</span>' : ''}</a>`;
+    return `<a class="jn ${cls}" href="#s-${id}" data-id="${id}" ${cls === 'cur' ? 'aria-current="step"' : ''} style="--ink:${INKS[k % 4]}"><span class="jdot">${cls === 'lock' ? ic('lock') : ic(sc.icon)}</span><span class="jl"><b>${esc(sc.he)}</b><small>${sub}</small></span><span class="jn-index" dir="ltr">${String(k+1).padStart(2,'0')}</span>${cls === 'done' ? '<span class="jstamp">✓</span>' : ''}</a>`;
   }).join('')}</div>`).join('')}</div>`;
 }
 
@@ -1247,7 +1261,7 @@ function afterProgress(sc, was = stamped(sc)) {
 function stampModal(sc) {
   const nx = STATIONS[STATIONS.indexOf(sc) + 1];
   const d = document.createElement('div'); d.className = 'modal';
-  d.innerHTML = `<div class="modal-box" role="dialog" aria-label="חותמת חדשה"><div class="bigstamp"><span>${ic(sc.icon)}</span><b></b><small>${new Date().toLocaleDateString('he-IL')}</small></div>
+  d.innerHTML = `<div class="modal-box" role="dialog" aria-label="חותמת חדשה"><div class="bigstamp stamp-fresh"><span>${ic(sc.icon)}</span><b></b><small>${new Date().toLocaleDateString('he-IL')}</small></div>
     <h2>חותמת חדשה בדרכון!</h2><p>${nx ? 'נפתחה התחנה הבאה: <b></b>' : 'סיימתם את כל המסע. כל הכבוד!'}</p>
     <div class="row" style="justify-content:center">${nx ? `<a class="btn pri" href="#s-${nx.id}">לתחנה הבאה</a>` : ''}<button class="btn" data-x>${nx ? 'להישאר כאן' : 'סגירה'}</button></div></div>`;
   d.querySelector('.bigstamp b').textContent = sc.he;
@@ -1495,7 +1509,7 @@ function badgeHtml([id, name, desc], k = 0) {
 function renderBadges() {
   const n = BADGES.filter(b => S.badges && S.badges[b[0]]).length;
   view.innerHTML = `<a class="back" href="#home">${ic('back')} חזרה</a>
-    <h1 style="font-size:clamp(28px,5vw,40px);margin:6px 0 4px">הדרכון שלי</h1><p class="muted" style="margin-top:0">${STATIONS.filter(stamped).length} חותמות מסע · ${n} הישגים · שיא רצף: ${S.bestStreak || 0} ימים · ${S.lessons || 0} שיעורים</p>
+    <header class="passport-cover"><div><span lang="en" dir="ltr">TRAVEL ENGLISH · PASSPORT</span><h1>הדרכון שלי</h1><p>כל חותמת היא עוד מקום שבו האנגלית שלך עובדת.</p></div><div class="passport-seal" aria-hidden="true">${ic('plane')}<span>מסע ${JN()}</span></div><div class="passport-stats"><div><b>${STATIONS.filter(sc => stamped(sc)).length}</b><span>חותמות מסע</span></div><div><b>${n}</b><span>הישגים</span></div><div><b>${S.bestStreak || 0}</b><span>שיא רצף</span></div><div><b>${S.lessons || 0}</b><span>שיעורים</span></div></div></header>
     <section class="pp-page"><h2>חותמות המסע</h2><div class="stamps">${STATIONS.map((sc, k) => `<a class="pstamp ${stamped(sc) ? 'on' : ''}" href="#s-${sc.id}" style="--ink:${INKS[k % 4]};--rot:${(k % 5 - 2) * 5}deg"><span>${ic(sc.icon)}</span><b>${esc(sc.he)}</b><small>${stamped(sc) ? new Date(S.stamps[skey(sc)]).toLocaleDateString('he-IL') : 'עוד לא'}</small></a>`).join('')}</div></section>
     <section class="pp-page"><h2>הישגים</h2><div class="badges">${BADGES.map((b, k) => badgeHtml(b, k)).join('')}</div></section>
     <section class="sec qcard"><h2 style="margin:0 0 6px">סדר התחנות</h2><p class="muted" style="margin-top:0">כברירת מחדל התחנות נפתחות לפי סדר הטיול. מי שכבר מרגיש בטוח יכול לפתוח את כולן.</p>

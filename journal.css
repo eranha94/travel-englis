@@ -1,0 +1,113 @@
+/* Travel English — field notes, boarding ticket and ink on paper.
+   The original comic illustrations and passport palette remain the identity. */
+:root {
+  --journal-paper:light-dark(#fff9eb,#252932);
+  --journal-rule:light-dark(#d9c9a9,#494943);
+  --journal-ink:light-dark(#21375f,#c5d6f6);
+  --journal-ease:cubic-bezier(.23,1,.32,1);
+}
+#view:has(.journal-home),#view:has(.journal-map){max-width:1000px}
+.journal-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin:0 0 20px;padding:8px 0 14px;border-bottom:1px solid var(--journal-rule)}
+.journal-heading h1{font-size:clamp(30px,5vw,46px);margin:5px 0 5px;color:var(--journal-ink)}
+.journal-heading p{color:var(--mute);margin:0;font-size:15px}
+.journal-eyebrow{font:700 10px/1.3 Rubik,sans-serif;letter-spacing:.16em;color:var(--tag);text-align:start}
+.journal-edition{flex:none;text-align:center;padding-inline-start:14px;border-inline-start:1px solid var(--journal-rule);display:grid;line-height:1.15;color:var(--journal-ink)}
+.journal-edition span,.journal-edition small{font-size:11px;color:var(--mute)}
+.journal-edition b{font-size:37px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.15}
+.journal-spread{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);align-items:start;gap:20px}
+.journey-ticket{overflow:hidden;border:1px solid var(--journal-rule);border-radius:5px 5px 12px 12px;background:var(--journal-paper);box-shadow:0 5px 0 -2px var(--journal-rule),0 12px 25px -16px #17254255;animation:ticket-arrive 230ms var(--journal-ease) both}
+.ticket-top{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--navy);color:#f5e8c9;padding:10px 15px;font-size:12px;font-weight:500;border-bottom:3px solid var(--gold)}
+.ticket-top b{font-size:12px;letter-spacing:.12em;white-space:nowrap;color:var(--gold)}
+.ticket-art{position:relative;margin:13px 13px 0;border:1px solid var(--journal-rule);background:#efe3cc;overflow:hidden}
+.ticket-art .scene{margin:0;box-shadow:none;border:0;border-radius:0}
+.ticket-art .scene svg *{animation:none!important}
+.ticket-postmark{position:absolute;inset-inline-end:10px;bottom:8px;width:65px;height:65px;display:grid;align-content:center;justify-items:center;line-height:1.05;border:2px solid #a23c31;outline:1px dashed #a23c31;outline-offset:-5px;border-radius:50%;color:#a23c31;background:#fff9ebdf;transform:rotate(-12deg);pointer-events:none}
+.ticket-postmark span{font-size:8px;font-weight:700;letter-spacing:.09em}
+.ticket-postmark b{font-size:25px;line-height:1.03;letter-spacing:.04em}
+.ticket-compass{position:relative;display:grid;place-items:center;color:#927a54;background:#eee4cc;min-height:130px}
+.ticket-compass>svg{width:100%;max-height:200px;display:block}
+.ticket-compass>span{position:absolute;width:78px;height:78px;border:2px solid #263b62;border-radius:50%;display:grid;place-items:center;background:#f5ead3;color:#263b62;transform:rotate(-8deg);box-shadow:0 0 0 5px #f5ead3a0}
+.ticket-compass>span .i{width:40px;height:40px}
+.ticket-copy{padding:14px 19px 18px}
+.ticket-en{display:block;font-size:11px;font-weight:700;letter-spacing:.09em;color:var(--tag);text-transform:uppercase;text-align:right}
+.ticket-copy h2{color:var(--journal-ink);font-size:clamp(25px,4vw,36px);margin:3px 0 8px}
+.ticket-copy p{margin:0 0 16px;color:var(--mute);font-size:16px}
+.journey-ticket .ticket-action{width:100%;min-height:52px;justify-content:space-between;border-radius:5px;background:var(--navy);color:#fff5df;border:1px solid var(--navy);font-size:17px;font-weight:700;text-align:start;transition:background 160ms,transform 120ms var(--journal-ease)}
+.ticket-action span{font-size:22px;line-height:1}
+.ticket-action:active{transform:scale(.98)}
+.ticket-stub{position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 19px;border-top:2px dashed var(--journal-rule);background:light-dark(#f3ead7,#20242c)}
+.ticket-stub:before,.ticket-stub:after{content:"";position:absolute;top:-8px;width:14px;height:14px;border-radius:50%;background:var(--bg);border:1px solid var(--journal-rule)}
+.ticket-stub:before{right:-8px}.ticket-stub:after{left:-8px}
+.ticket-stub>div:not(.ticket-barcode){display:grid;gap:1px}
+.ticket-stub span{color:var(--mute);font-size:11px}
+.ticket-stub b{font-size:17px;line-height:1.2;color:var(--journal-ink);font-variant-numeric:tabular-nums}
+.ticket-barcode{width:64px;height:33px;background:repeating-linear-gradient(90deg,var(--journal-ink) 0 2px,transparent 2px 4px,var(--journal-ink) 4px 5px,transparent 5px 9px,var(--journal-ink) 9px 12px,transparent 12px 15px);opacity:.75}
+.journal-rail{display:grid;gap:16px}
+.journal-ledger{border:1px solid var(--journal-rule);border-radius:5px;background:var(--journal-paper);padding:14px 16px}
+.ledger-head{display:flex;justify-content:space-between;align-items:center;gap:5px;font-weight:700;font-size:14px;border-bottom:1px solid var(--journal-rule);padding-bottom:8px}
+.ledger-head span[dir=ltr]{font-size:10px;letter-spacing:.1em;color:var(--mute)}
+.ledger-big{display:flex;align-items:center;gap:10px;margin:14px 0;color:var(--journal-ink)}
+.ledger-big>b{font-size:45px;font-variant-numeric:tabular-nums;line-height:1;font-weight:800;direction:ltr}
+.ledger-big>b small{font-size:20px;color:var(--mute);font-weight:500}
+.ledger-big>span{font-size:12px;line-height:1.3;color:var(--mute)}
+.ledger-route{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:14px;align-items:center}
+.ledger-route i{flex:1;min-width:8px;max-width:24px;height:9px;border:1px solid var(--journal-rule);border-radius:1px}
+.ledger-route i.filled{background:var(--ok);border-color:var(--ok)}
+.ledger-route i.here{background:var(--tag);border-color:var(--tag)}
+.ledger-link{display:flex;align-items:center;justify-content:space-between;color:var(--journal-ink);font-size:14px;font-weight:700;min-height:44px;border-top:1px dashed var(--journal-rule);text-decoration:none}
+.journal-rail .daily-panel{width:100%;margin:0;padding:14px 16px;border-radius:5px;background:var(--journal-paper);border-color:var(--journal-rule)}
+.journal-rail .quick-links{display:grid;grid-template-columns:1fr;gap:0}
+.journal-rail .quick-links a{display:flex;justify-content:flex-start;padding:10px 0;border:0;border-top:1px solid var(--journal-rule);border-radius:0;background:none;color:var(--journal-ink);min-height:44px}
+.journal-rail .quick-links a:last-child{color:var(--bad)}
+/* Itinerary: no endlessly bobbing current station. A single red checkpoint is enough. */
+.journal-map .jmap{padding:10px 9px 4px;background:var(--journal-paper);border:1px solid var(--journal-rule);border-radius:5px}
+.journal-map .jmap:before{inset-inline-start:39px;inset-block:20px;border-inline-start:2px dashed var(--journal-rule)}
+.journal-map .jch{margin:0 0 12px}
+.journal-map .jch-t{display:inline-flex;align-items:center;gap:8px;border-radius:3px;margin:4px 2px 8px;padding:5px 10px;color:#f5ead3}
+.jch-t>span{font:700 11px Rubik,sans-serif;color:var(--gold)}
+.journal-map .jn{border:1px solid transparent;border-radius:4px;gap:12px;min-height:70px;margin-bottom:3px}
+.journal-map .jn.cur{border:1px solid var(--tag);background:var(--card);border-inline-start:4px solid var(--tag)}
+.journal-map .jn.cur .jdot{animation:none;box-shadow:0 0 0 3px var(--journal-paper),0 0 0 4px var(--tag);background:var(--tag);color:light-dark(#fff,#33231f)}
+.journal-map .jn.lock{opacity:1}
+.journal-map .jn.lock .jl{color:var(--mute)}
+.journal-map .jn .jl{flex:1}
+.journal-map .jn-index{font-size:14px;letter-spacing:.08em;color:var(--mute);font-variant-numeric:tabular-nums;padding:0 5px}
+.journal-map .jn.cur .jn-index{color:var(--tag);font-weight:700}
+.journal-map .jn.done .jdot{background:var(--journal-paper)}
+/* Passport cover, debossed gold lettering and unanimated collected impressions. */
+.passport-cover{position:relative;display:grid;grid-template-columns:1fr 90px;gap:18px;padding:23px 22px 17px;background:#1f3563;color:#f6e6c3;border:1px solid #aa8a50;border-radius:6px 14px 14px 6px;box-shadow:inset 0 0 0 5px #1f3563,inset 0 0 0 6px #b49a66,0 5px 0 -2px #b49a66;background-image:repeating-linear-gradient(135deg,#ffffff05 0 1px,transparent 1px 4px)}
+.passport-cover>div:first-child>span{font-size:10px;font-weight:700;letter-spacing:.13em;color:#d8b46a}
+.passport-cover h1{font-size:clamp(30px,5vw,45px);margin:6px 0;color:#f6e6c3}
+.passport-cover p{margin:0;font-size:14px;color:#efdbb8}
+.passport-seal{width:84px;height:84px;border:3px double #d8b46a;border-radius:50%;display:grid;align-content:center;justify-items:center;gap:3px;color:#d8b46a;transform:rotate(-9deg)}
+.passport-seal .i{width:35px;height:35px}
+.passport-seal span{font-size:12px}
+.passport-stats{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;border-top:1px solid #d8b46a66;padding-top:12px}
+.passport-stats>div{display:grid;gap:3px;text-align:center;border-inline-start:1px solid #d8b46a44}
+.passport-stats>div:first-child{border:0}
+.passport-stats b{font-size:24px;line-height:1;font-variant-numeric:tabular-nums}
+.passport-stats span{font-size:11px}
+.passport-cover~.pp-page{border-radius:5px;background:var(--journal-paper);border-color:var(--journal-rule)}
+.passport-cover~.pp-page .stamps{gap:15px;grid-template-columns:repeat(auto-fit,minmax(116px,1fr))}
+.passport-cover~.pp-page .pstamp:not(.on){border:1px dashed var(--journal-rule);border-radius:6px}
+.passport-cover~.pp-page .pstamp.on{box-shadow:inset 0 0 0 3px var(--journal-paper),inset 0 0 0 5px var(--ink)}
+/* Purposeful motion: a ticket settles, a new ink impression lands, dialogue appears. */
+@keyframes ticket-arrive{from{opacity:.65;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+body .bigstamp{animation:none}
+body .bigstamp.stamp-fresh{animation:ink-imprint 420ms var(--journal-ease) both}
+@keyframes ink-imprint{0%{opacity:.25;transform:rotate(-13deg) translateY(-7px) scale(1.13)}48%{opacity:1;transform:rotate(-10deg) scale(.97)}100%{opacity:1;transform:rotate(-10deg) scale(1)}}
+body .sbub{animation:ink-bubble 160ms var(--journal-ease) both;transform-origin:50% 100%}
+@keyframes ink-bubble{from{opacity:0;transform:translateY(5px) scale(.97)}to{opacity:1;transform:none}}
+body .flow-progress i{width:100%;transform-origin:right center;transform:scaleX(var(--to));animation:checkpoint-progress 160ms var(--journal-ease) both}
+@keyframes checkpoint-progress{from{transform:scaleX(var(--from))}to{transform:scaleX(var(--to))}}
+.flow-count{font-variant-numeric:tabular-nums;color:var(--mute);font-size:12px;min-width:36px;text-align:center}
+.journal-home a:focus-visible,.journal-map a:focus-visible,.passport-cover~.pp-page a:focus-visible{outline:3px solid var(--tag);outline-offset:3px}
+@media(hover:hover){.journey-ticket .ticket-action:hover{background:#2c487b}.journal-rail .quick-links a:hover,.ledger-link:hover{text-decoration:underline}.journal-map .jn:not(.lock):hover{background:var(--card);border-color:var(--journal-rule)}}
+@media(max-width:670px){.journal-spread{grid-template-columns:1fr;gap:17px}.journal-heading{align-items:center;margin-bottom:14px}.journal-heading p{font-size:13px}.journal-edition{padding-inline-start:10px}.journal-edition b{font-size:30px}.ticket-art{margin:10px 10px 0}.ticket-copy{padding:12px 15px 15px}.ticket-copy p{font-size:15px}.ticket-stub{padding:10px 15px}.journal-rail{gap:12px}.journal-rail .quick-links{grid-template-columns:1fr 1fr 1fr}.journal-rail .quick-links a{font-size:12px;justify-content:center;gap:4px}.journal-rail .quick-links a .i{width:16px;height:16px}.passport-cover{padding:20px 17px 15px;grid-template-columns:1fr 64px;gap:10px}.passport-seal{width:64px;height:64px}.passport-seal .i{width:27px;height:27px}.passport-cover~.pp-page .stamps{grid-template-columns:repeat(auto-fit,minmax(98px,1fr));gap:10px}}
+@media(max-width:370px){.journal-eyebrow{font-size:9px;letter-spacing:.09em}.journal-heading h1{font-size:27px}.journal-rail .quick-links{grid-template-columns:1fr}.journal-rail .quick-links a{justify-content:flex-start}}
+@media(prefers-reduced-motion:reduce){.journey-ticket,.bigstamp.stamp-fresh,.sbub,.flow-progress i{animation:none!important}.ticket-action{transition:none!important}}
+.journal-rail .quick-links a{flex-direction:row}
+.journal-entry{background:var(--journal-paper);border:1px solid var(--journal-rule);border-top:6px solid var(--navy);min-height:0;margin-top:clamp(12px,8vw,64px);padding:32px 18px 28px;box-shadow:0 6px 0 -3px var(--journal-rule);border-radius:5px 5px 10px 10px}
+.journal-entry .entry-label{font-size:10px;letter-spacing:.15em;font-weight:700;color:var(--tag);border-bottom:1px solid var(--journal-rule);padding-bottom:10px;width:100%}
+.journal-entry .stampc{margin-top:8px}
+.journal-entry .btn.pri{background:var(--navy);border-color:var(--navy);color:#fff5df;border-radius:5px}

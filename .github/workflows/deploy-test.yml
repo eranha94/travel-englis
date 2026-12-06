@@ -32,6 +32,13 @@ jobs:
           node --check cloud.js
           node --check sw.js
           node -e "const f = require('fs'); const c = JSON.parse(f.readFileSync('.firebaserc')); if (JSON.stringify(c.targets['travel-english-60523'].hosting.test) !== JSON.stringify(['travel-english-60523-test'])) throw Error('Unexpected TEST target');"
+      - name: Browser smoke test (desktop, mobile, reduced motion)
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ui-check" --no-audit --no-fund playwright@1.62.1
+          export NODE_PATH="$RUNNER_TEMP/ui-check/node_modules"
+          export BROWSER_PATH="$(command -v google-chrome || command -v chromium || true)"
+          if [[ -z "$BROWSER_PATH" ]]; then "$RUNNER_TEMP/ui-check/node_modules/.bin/playwright" install --with-deps chromium; fi
+          node tests/visual-smoke.cjs
       - name: Install Firebase CLI
         run: npm install --prefix "$RUNNER_TEMP/firebase-cli" --no-audit --no-fund firebase-tools@15.38.1
       - name: Deploy TEST hosting only

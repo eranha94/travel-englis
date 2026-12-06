@@ -324,14 +324,17 @@ let cur = {};
 function route() {
   stopSpeak(); if (cur.cleanup) try { cur.cleanup() } catch (e) {} cur = {};
   const hh = location.hash.slice(1) || 'home';
-  document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === hh || (a.dataset.nav === 'home' && hh.startsWith('s-'))));
+  document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === hh || (a.dataset.nav === 'map' && (hh.startsWith('s-') || hh.startsWith('go-')))));
   drawWho();
   if (HOSTED && !(window.Cloud && Cloud.ready)) { view.innerHTML = '<p class="muted">טוען…</p>'; return; }
   if (authMode() && !Cloud.user) return renderAuth();
   if (authMode() && cloudUid !== Cloud.user.uid) { view.innerHTML = '<p class="muted">טוען את ההתקדמות שלך…</p>'; return; }
   const h = location.hash.slice(1) || 'home';
   if (h === 'account') return renderAccount();
+  document.body.classList.remove('in-flow');
   if (h === 'lesson') return renderLesson();
+  if (h === 'map') return renderMap();
+  if (h.startsWith('go-')) { const g = SC.find(x => x.id === h.slice(3)); if (g) return renderGo(g); }
   if (h === 'badges') return renderBadges();
   if (h === 'trip') return renderTrip();
   if (h === 'sos') return renderSOS();
@@ -386,7 +389,7 @@ function renderAuth() {
       <div class="main">
         <span class="muted small">צ׳ק-אין · Check-in</span>
         <h1 style="font-size:clamp(28px,5vw,40px);margin:6px 0 4px">${mode === 'up' ? 'פותחים חשבון' : mode === 'reset' ? 'איפוס סיסמה' : 'ברוכים השבים'}</h1>
-        <p class="muted" style="margin:0 0 16px">${mode === 'up' ? 'ההתקדמות שלכם תישמר בחשבון, בכל מכשיר.' : mode === 'reset' ? 'נשלח לכם מייל עם קישור לבחירת סיסמה חדשה.' : 'התחברו כדי להמשיך מאיפה שעצרתם.'}</p>
+        <p class="muted" style="margin:0 0 16px">${mode === 'up' ? 'אנגלית לטיולים, צעד אחר צעד.' : mode === 'reset' ? 'נשלח קישור לסיסמה חדשה.' : 'ממשיכים מאיפה שעצרתם.'}</p>
         <form id="af" novalidate>
           ${mode === 'up' ? `<label>שם<input name="name" autocomplete="name" maxlength="40"></label>
             <div><b style="font-size:15px">איך לפנות אליך?</b><div class="row" style="margin-top:6px"><button type="button" class="chip ${pendingGender === 'm' ? 'on' : ''}" data-g="m">מטייל (לשון זכר)</button><button type="button" class="chip ${pendingGender === 'f' ? 'on' : ''}" data-g="f">מטיילת (לשון נקבה)</button></div></div>` : ''}
@@ -399,7 +402,6 @@ function renderAuth() {
           ${mode === 'in' ? '<button class="linkb" data-m="up">אין לכם חשבון? הרשמה</button><button class="linkb" data-m="reset">שכחתי סיסמה</button>' : '<button class="linkb" data-m="in">כבר יש לי חשבון — כניסה</button>'}
         </div>
       </div>
-      <div class="stub"><div><span class="small">יעד</span><div class="big" dir="ltr">ENG</div></div><span class="small">כל ההתקדמות נשמרת בחשבון</span></div>
     </section>`;
     view.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mode = b.dataset.m; draw(); });
     view.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { pendingGender = b.dataset.g; view.querySelectorAll('[data-g]').forEach(x => x.classList.toggle('on', x === b)); });
@@ -441,34 +443,167 @@ function renderAccount() {
 }
 
 function renderHome() {
-  const due = dueCards().length, ns = nextStation(), done = STATIONS.filter(stamped).length;
-  const name = authMode() && Cloud.user ? Cloud.user.displayName : '';
-  const lessonDone = S.lastLesson === dstr(new Date());
-  view.innerHTML = `
-  <section class="passport" aria-label="הדרכון שלי">
-    <a class="pp-cover" href="#badges"><span class="pp-emb">${ic('plane')}</span><span><small>PASSPORT · דרכון לימוד</small><b>${esc(name || 'המטייל/ת שלנו')}</b></span></a>
-    <div class="pp-stats">
-      <div><span>רמה</span><b>${LEVELS[S.level]}</b></div>
-      <div><span>רצף</span><b>${streak() === 1 ? 'יום אחד' : streak() + ' ימים'}</b></div>
-      <div><span>יעד היום</span><b>${Math.min(todayN(), goalN())}/${goalN()}</b><div class="bar"><i style="width:${Math.min(100, todayN() / goalN() * 100)}%"></i></div></div>
-      <div><span>חותמות</span><b>${done}/${STATIONS.length}</b></div>
-    </div>
-  </section>
-  ${S.gender ? '' : `<div class="note row" style="margin-top:14px;justify-content:space-between"><b>איך לפנות אליך?</b><span class="row"><button class="chip" data-sg="m">מטייל (לשון זכר)</button><button class="chip" data-sg="f">מטיילת (לשון נקבה)</button></span></div>`}
-  ${S.level ? '' : `<div class="note" style="margin-top:14px"><b>לפני שיוצאים:</b> מבחן מיון קצר (12 שאלות, כ-3 דקות) יתאים את המסע לרמה שלכם. <div class="row" style="margin-top:10px"><a class="btn acc" href="#test">למבחן המיון</a></div></div>`}
-  ${ns ? nextCard(ns) : `<section class="next"><div class="next-ill"><span class="stampc">${ic('check')}</span></div><div class="next-body"><span class="small">המסע הושלם</span><h2>יש לכם חותמת בכל התחנות!</h2><p>ממשיכים בחזרה היומית ובשיחות קוליות כדי לשמור על הכול טרי.</p></div></section>`}
-  <div class="duo">
-    <a class="mini" href="#lesson"><span class="mi">${ic('sun')}</span><span><b>שיעור יומי</b><small>${lessonDone ? 'הושלם היום ✓' : S.goalMin + ' דקות, ממשיך את המסע'}</small></span></a>
-    <a class="mini" href="#review"><span class="mi">${ic('book')}</span><span><b>חזרה</b><small>${due ? due + ' ביטויים מחכים' : 'הכול מעודכן'}</small></span></a>
-  </div>
-  ${tripCard()}
-  <section class="sec"><h2>מפת המסע</h2><p class="muted" style="margin:2px 0 14px">מהאריזה בבית ועד החזרה הביתה. כל תחנה שמסיימים מקבלת חותמת בדרכון ופותחת את הבאה.</p>${journeyMap()}</section>
-  <a class="dest sosl" href="#s-emergency"><span class="ico">${ic('cross')}</span><span style="flex:1"><b>בעיות ומצבי חירום</b><span class="muted small">תחנה שפתוחה תמיד · <span class="lnk">שלף חירום מהיר</span></span></span></a>
-  <p class="foot muted small"><a href="#method">איך השיטה עובדת</a> · <a href="#test">מבחן מיון</a> · <a href="#sos">שלף חירום</a></p>`;
-  view.querySelectorAll('[data-sg]').forEach(b => b.onclick = () => { setGender(b.dataset.sg); renderHome(); });
-  view.querySelector('.sosl .lnk').onclick = e => { e.preventDefault(); location.hash = '#sos'; };
-  view.querySelectorAll('.jn.lock').forEach(a => a.onclick = e => { e.preventDefault(); const k = STATIONS.findIndex(x => x.id === a.dataset.id); flash('התחנה תיפתח אחרי שתסיימו את "' + STATIONS[k - 1].he + '"'); });
+  const name = authMode() && Cloud.user ? (Cloud.user.displayName || '') : '';
+  const today = dstr(new Date());
+  // 1. איך לפנות
+  if (!S.gender) {
+    view.innerHTML = `<div class="solo"><span class="stampc">${ic('plane')}</span><h1>איך לפנות אליך?</h1><p>ככה נתאים את כל הניסוחים.</p>
+      <div class="solo-actions"><button class="btn pri big" data-sg="m">מטייל (לשון זכר)</button><button class="btn pri big" data-sg="f">מטיילת (לשון נקבה)</button></div></div>`;
+    view.querySelectorAll('[data-sg]').forEach(b => b.onclick = () => { setGender(b.dataset.sg); renderHome(); });
+    return;
+  }
+  // 2. ברוכים הבאים ובדיקת רמה
+  if (!S.level) {
+    view.innerHTML = `<div class="solo"><span class="stampc">${ic('suitcase')}</span><h1>ברוכים הבאים${name ? ', ' + esc(name) : ''}!</h1><p>נתחיל בבדיקת רמה קצרה, כ-3 דקות.</p>
+      <div class="solo-actions"><a class="btn pri big" href="#test">לבדיקת הרמה</a><button class="linkb" id="zero">אני מתחילים מאפס</button></div></div>`;
+    $('#zero').textContent = G('אני מתחיל מאפס', 'אני מתחילה מאפס');
+    $('#zero').onclick = () => { S.level = 1; checkBadges(); save(); location.hash = '#go-' + STATIONS[0].id; };
+    return;
+  }
+  // 3. הצעד הבא בלבד
+  const due = dueCards().length, ns = nextStation();
+  const meta = `<p class="solo-meta">יעד היום ${Math.min(todayN(), goalN())}/${goalN()} · ${streak() === 1 ? 'יום אחד ברצף' : streak() + ' ימים ברצף'}</p>`;
+  if (due >= 5 && S.lastReview !== today) {
+    view.innerHTML = `<div class="solo"><span class="stampc" style="--ink:var(--blue)">${ic('book')}</span><h1>חזרה קצרה</h1><p>${due} ביטויים מחכים לרענון.</p>
+      <div class="solo-actions"><a class="btn pri big" href="#review">להתחיל</a>${ns ? `<a class="linkb" href="#go-${ns.id}">לדלג להמשך המסע</a>` : ''}</div>${meta}</div>`;
+    return;
+  }
+  if (!ns) {
+    view.innerHTML = `<div class="solo"><span class="stampc">${ic('check')}</span><h1>המסע הושלם!</h1><p>כל הכבוד. ממשיכים בחזרה כדי לשמור על הכול טרי.</p><div class="solo-actions"><a class="btn pri big" href="#review">לחזרה</a></div>${meta}</div>`;
+    return;
+  }
+  const st = stState(ns), comicNs = !!(window.ILLU && ILLU.has(ns.id));
+  view.innerHTML = `<div class="solo">
+    ${comicNs ? `<figure class="scene" id="scene">${ILLU.scene(ns.id, S.avatar || S.gender || 'm', {})}</figure>` : `<span class="stampc">${ic(ns.icon)}</span>`}
+    <span class="solo-kicker">התחנה הבאה · ${STATIONS.indexOf(ns) + 1}/${STATIONS.length}</span><h1>${esc(ns.he)}</h1><p>${esc(STORY[ns.id] || '')}</p>
+    <div class="solo-actions"><a class="btn pri big" href="#go-${ns.id}">${st.learned || st.dlg ? 'להמשיך' : 'יוצאים לדרך'}</a></div>${meta}</div>`;
 }
+function renderMap() {
+  view.innerHTML = `<h1 class="pg-t">מפת המסע</h1><p class="muted" style="margin:2px 0 14px">כל תחנה שמסיימים פותחת את הבאה.</p>
+    ${tripCard()}<div style="height:10px"></div>${journeyMap()}
+    <a class="dest sosl" href="#s-emergency"><span class="ico">${ic('cross')}</span><span style="flex:1"><b>בעיות ומצבי חירום</b><span class="muted small">פתוח תמיד</span></span></a>
+    <p class="foot muted small"><a href="#sos">שלף חירום</a> · <a href="#test">מבחן מיון</a> · <a href="#method">איך השיטה עובדת</a></p>`;
+  view.querySelectorAll('.jn').forEach(a => { if (!a.classList.contains('lock')) a.href = '#go-' + a.dataset.id; });
+  view.querySelectorAll('.jn.lock').forEach(a => a.onclick = e => { e.preventDefault(); const k = STATIONS.findIndex(x => x.id === a.dataset.id); flash('נפתח אחרי "' + STATIONS[k - 1].he + '"'); });
+}
+
+/* ---------- נגן צעד-אחר-צעד ---------- */
+function flow(steps, exit) {
+  let k = 0;
+  document.body.classList.add('in-flow');
+  const draw = () => {
+    stopSpeak();
+    view.innerHTML = `<div class="flow"><div class="fl-top"><a class="fl-x" href="${exit}" aria-label="יציאה">✕</a><div class="bar"><i style="width:${Math.round(k / steps.length * 100)}%"></i></div></div><div class="fl-body"></div></div>`;
+    steps[k](view.querySelector('.fl-body'), next);
+    scrollTo(0, 0);
+  };
+  const next = () => { k++; if (k < steps.length) draw(); };
+  draw();
+}
+const goScene = (sc, m, say) => {
+  const fig = $('#scene'); if (!fig) return;
+  const svg = fig.querySelector('svg');
+  if (m) for (const w of ['you', 'them']) if (m[w]) ILLU.setMood(svg, sc.id, w, m[w]);
+  if (say === undefined) return;
+  fig.querySelectorAll('.sbub').forEach(b => b.remove());
+  if (!say) return;
+  const pos = ILLU.bubblePos(sc.id)[say.who] || [4, 4];
+  const b = document.createElement('div');
+  b.className = 'sbub ' + (say.think ? 'sb-think ' : 'sb-talk ') + say.who;
+  b.style.left = pos[0] + '%'; b.style.top = pos[1] + '%'; b.textContent = say.text;
+  if (!say.think) { b.lang = 'en'; b.dir = 'ltr'; }
+  fig.appendChild(b);
+};
+function renderGo(sc) {
+  if (!isOpen(sc)) {
+    const k = STATIONS.indexOf(sc);
+    view.innerHTML = `<div class="solo"><span class="stampc" style="--ink:var(--mute)">${ic('lock')}</span><h1>${esc(sc.he)}</h1><p>נפתח אחרי "${esc(STATIONS[k - 1].he)}".</p><div class="solo-actions"><a class="btn pri big" href="#go-${STATIONS[k - 1].id}">לתחנה הקודמת</a></div></div>`;
+    return;
+  }
+  const av = S.avatar || S.gender || 'm', comic = !!(window.ILLU && ILLU.has(sc.id));
+  const lvl = Math.max(1, S.level || 1);
+  const items = sc.phrases.map((p, i) => ({ p, id: sc.id + '.' + i })).filter(x => x.p[0] <= lvl);
+  const fresh = items.filter(x => !S.cards[x.id]);
+  const learn = fresh.length ? fresh : items.slice(0, 3);
+  const DL = sc.dialogues[stamped(sc) && sc.dialogues[1] ? 1 : 0];
+  const pic = () => comic ? `<figure class="scene" id="scene">${ILLU.scene(sc.id, av, {})}</figure>` : `<span class="stampc">${ic(sc.icon)}</span>`;
+  const steps = [];
+  // פתיחה
+  steps.push((el, next) => {
+    el.innerHTML = `${pic()}<span class="solo-kicker">${esc(chapterOf(sc.id))}</span><h1>${esc(sc.he)}</h1><p>${esc(STORY[sc.id] || '')}</p>
+      <div class="solo-actions"><button class="btn pri big" id="n">מתחילים</button><a class="linkb" href="#s-${sc.id}">כל הביטויים של התחנה</a></div>`;
+    $('#n').onclick = next;
+  });
+  // ביטוי בכל מסך
+  learn.forEach((x, n) => steps.push((el, next) => {
+    el.innerHTML = `<span class="solo-kicker">ביטוי ${n + 1} מתוך ${learn.length}</span>
+      <div class="thought big" data-raw>${esc(heb(x.p[2]))}</div>
+      <div class="fl-en en" lang="en">${esc(x.p[1])}</div>
+      <div class="row" style="justify-content:center"><button class="ib" id="pl" aria-label="השמעה">${ic('speaker')}</button><button class="ib" id="pls" aria-label="השמעה איטית">${ic('slow')}</button></div>
+      <div id="sb"></div><div id="rs"></div>
+      <div class="solo-actions"><button class="btn pri big" id="n">הבא</button></div>`;
+    $('#pl').onclick = () => speak(x.p[1]); $('#pls').onclick = () => speak(x.p[1], true);
+    sayBox($('#sb'), said => { $('#rs').innerHTML = resultHtml(x.p[1], said).html; activity(); }, 'אמרו את זה בקול…');
+    $('#n').onclick = () => { if (addCard(x.id) || S.cards[x.id].reps === 0) grade(x.id, 2); next(); };
+    speak(x.p[1]);
+  }));
+  // בדיקה קצרה
+  if (learn.length >= 2) learn.slice(0, 3).forEach(x => steps.push((el, next) => {
+    const others = sc.phrases.filter(q => q !== x.p).sort(() => Math.random() - .5).slice(0, 2);
+    const opts = [x.p, ...others].sort(() => Math.random() - .5);
+    el.innerHTML = `<span class="solo-kicker">איך אומרים?</span><div class="thought big" data-raw>${esc(heb(x.p[2]))}</div>
+      <div class="opts">${opts.map((o, i) => `<button class="btn" data-i="${i}"><span class="en">${esc(o[1])}</span></button>`).join('')}</div>`;
+    el.querySelectorAll('.opts .btn').forEach(b => b.onclick = () => {
+      const ok = opts[+b.dataset.i] === x.p;
+      el.querySelectorAll('.opts .btn').forEach(q => q.disabled = true);
+      b.classList.add(ok ? 'ok' : 'no'); el.querySelector(`[data-i="${opts.indexOf(x.p)}"]`).classList.add('ok');
+      if (ok) activity(); else if (S.cards[x.id]) S.cards[x.id].due = Date.now() + 10 * 60e3;
+      speak(x.p[1]); setTimeout(next, 1300);
+    });
+  }));
+  // הדיאלוג
+  steps.push((el, next) => {
+    el.innerHTML = `${pic()}<span class="solo-kicker">שיחה</span><h1>${esc(DL.title)}</h1><p>עכשיו התור שלכם לדבר.</p><div class="solo-actions"><button class="btn pri big" id="n">מתחילים</button></div>`;
+    $('#n').onclick = next;
+  });
+  DL.lines.forEach((l, n) => steps.push((el, next) => {
+    if (l[0] === 'them') {
+      el.innerHTML = `${pic()}${comic ? '' : `<div class="speech"><span class="en" lang="en">${esc(l[1])}</span></div>`}
+        <button class="linkb" id="tr">מה אמרו?</button><p class="muted" id="he" hidden data-raw>${esc(heb(l[2]))}</p>
+        <div class="row" style="justify-content:center"><button class="ib" id="pl" aria-label="השמעה">${ic('speaker')}</button></div>
+        <div class="solo-actions"><button class="btn pri big" id="n">המשך</button></div>`;
+      $('#tr').onclick = () => { $('#he').hidden = false; $('#tr').hidden = true; };
+      $('#pl').onclick = () => speak(l[1]);
+      $('#n').onclick = next;
+      setTimeout(() => { if (comic) goScene(sc, { them: 'talk' }, { who: 'them', text: l[1] }); speak(l[1]).then(() => { if (comic) goScene(sc, { them: 'neutral' }); }); }, 300);
+    } else {
+      el.innerHTML = `${pic()}<div class="thought big" data-raw>${esc(heb(l[2]))}</div><span class="muted small">איך אומרים את זה באנגלית?</span>
+        <div id="sb"></div><div id="rs"></div>
+        <div class="solo-actions"><button class="btn big" id="sh">הצג תשובה</button><button class="btn pri big" id="n" hidden>המשך</button></div>`;
+      if (comic) setTimeout(() => goScene(sc, { you: 'think' }, { who: 'you', text: heb(l[2]), think: true }), 300);
+      const done = pct => {
+        $('#sh').hidden = true; const nb = $('#n'); nb.hidden = false; nb.focus();
+        if (comic) { goScene(sc, { you: 'talk' }, { who: 'you', text: l[1] }); setTimeout(() => goScene(sc, { them: pct >= 70 ? 'happy' : pct == null ? 'neutral' : 'confused', you: pct >= 70 ? 'happy' : 'neutral' }), 900); }
+      };
+      sayBox($('#sb'), said => { const r = resultHtml(l[1], said); $('#rs').innerHTML = r.html; activity(); done(r.pct); }, 'אמרו את זה בקול…');
+      $('#sh').onclick = () => { $('#rs').innerHTML = `<div class="fl-en en" lang="en">${esc(l[1])}</div>`; speak(l[1]); done(null); };
+      $('#n').onclick = next;
+    }
+  }));
+  // חותמת
+  steps.push(el => {
+    const was = stamped(sc); S.dlg = S.dlg || {}; S.dlg[sc.id] = 1; activity(2);
+    checkBadges(); save(); setTimeout(() => $('#flash').classList.remove('on'), 700);
+    const nx = STATIONS[STATIONS.indexOf(sc) + 1], got = stamped(sc);
+    el.innerHTML = got ? `<div class="bigstamp"><span>${ic(sc.icon)}</span><b></b><small>${new Date().toLocaleDateString('he-IL')}</small></div>
+        <h1>${was ? 'עוד סיבוב הושלם!' : 'חותמת חדשה בדרכון!'}</h1><p>${nx ? 'התחנה הבאה: ' + esc(nx.he) + '.' : 'סיימתם את כל המסע!'}</p>
+        <div class="solo-actions">${nx ? `<a class="btn pri big" href="#go-${nx.id}">לתחנה הבאה</a>` : `<a class="btn pri big" href="#home">לדף הבית</a>`}<a class="linkb" href="#s-${sc.id}">שיחה חופשית עם הדמות</a></div>`
+      : `<span class="stampc">${ic('check')}</span><h1>כל הכבוד!</h1><p>נשארו עוד ביטויים בתחנה לפני החותמת.</p><div class="solo-actions"><a class="btn pri big" href="#go-${sc.id}">להמשיך</a></div>`;
+    const bb = el.querySelector('.bigstamp b'); if (bb) bb.textContent = sc.he;
+  });
+  flow(steps, '#home');
+}
+
 function stepPill(label, val, ok) { return `<span class="pill ${ok ? 'ok' : ''}">${ok ? ic('check') : ''}${label}${val && !ok ? ' ' + val : ''}</span>`; }
 function nextCard(sc) {
   const st = stState(sc), i = STATIONS.indexOf(sc);
@@ -493,12 +628,13 @@ function journeyMap() {
 /* --- מבחן מיון --- */
 function renderTest() {
   let q = 0, right = 0;
+  document.body.classList.add('in-flow');
   const draw = () => {
     if (q >= PT.length) {
       const lv = right <= 5 ? 1 : right <= 9 ? 2 : 3;
       S.level = lv; activity(3); checkBadges(); save();
-      const tip = ['', 'נתחיל מביטויי מפתח קצרים ומשפטי הישרדות — הם יכסו לכם 80% מהמצבים בטיול.', 'אתם מסתדרים. עכשיו נעבוד על שיחה שוטפת ותגובה מהירה בלי לתרגם בראש.', 'רמה טובה! נתמקד בניואנסים, נימוס, מיקוח ופתרון בעיות מורכבות.'][lv];
-      view.innerHTML = `<div class="qcard"><span class="muted">תוצאה: ${right} מתוך ${PT.length}</span><h2>הרמה שלכם: ${LEVELS[lv]}</h2><p>${tip}</p><div class="row"><a class="btn pri" href="#home">למפת המסע</a></div></div>`;
+      const tip = ['', 'נתחיל ממשפטי הישרדות קצרים.', 'נעבוד על שיחה שוטפת בלי לתרגם בראש.', 'נתמקד בניואנסים, נימוס ומיקוח.'][lv];
+      view.innerHTML = `<div class="solo"><span class="stampc">${ic('check')}</span><span class="solo-kicker">${right} מתוך ${PT.length} תשובות נכונות</span><h1>הרמה שלכם: ${LEVELS[lv]}</h1><p>${tip}</p><div class="solo-actions"><a class="btn pri big" href="#go-${(nextStation() || STATIONS[0]).id}">יוצאים למסע</a></div></div>`;
       return;
     }
     const [text, opts, ans] = PT[q];
@@ -899,12 +1035,13 @@ function renderReview() {
   const total = queue.length; let done = 0;
   const draw = () => {
     if (!queue.length) {
+      if (total) { S.lastReview = dstr(new Date()); save(); }
       const all = Object.values(S.cards);
       const next = all.length ? Math.min(...all.map(c => c.due)) : 0;
       const when = next ? new Date(next).toLocaleString('he-IL', { weekday: 'long', hour: '2-digit', minute: '2-digit' }) : '';
       view.innerHTML = `<div class="qcard"><h2>${total ? `כל הכבוד! סיימתם ${total} כרטיסים.` : all.length ? 'אין כרטיסים לחזרה כרגע' : 'עוד אין כרטיסים בחזרה'}</h2>
-        <p>${all.length ? `החזרה הבאה: ${esc(when)}. המרווחים גדלים ככל שאתם זוכרים טוב יותר — כך הזיכרון עובר לטווח ארוך.` : 'היכנסו לתרחיש ולחצו "לחזרה" ליד ביטויים, או "להוסיף את כל הביטויים".'}</p>
-        <a class="btn pri" href="#home">לכל היעדים</a></div>`;
+        <p>${all.length ? `החזרה הבאה: ${esc(when)}.` : 'הביטויים שתלמדו במסע יחכו כאן לחזרה.'}</p>
+        <a class="btn pri" href="#home">להמשך</a></div>`;
       return;
     }
     const id = queue[0], x = phraseById(id);

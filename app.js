@@ -43,20 +43,77 @@ const ic = (n, st = '') => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true
 const KEY = 'travel-english-v1';
 const fresh = p => Object.assign({ level: 0, cards: {}, days: [], xp: 0, today: { d: '', n: 0 }, hideEn: false,
   goalMin: 10, trip: null, free: false, dlg: {}, stamps: {}, vdone: {}, lessons: 0, lastLesson: '', badges: {}, bestStreak: 0, aiChats: 0, goalDays: 0, remindAt: '20:00' }, p || {});
-let S;
-try { S = JSON.parse(localStorage.getItem(KEY)) } catch (e) { S = null }
-S = fresh(S);
-// באתר עצמו (לא בתצוגה בתוך Claude) נדרשת התחברות
+const readLocal = key => { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } };
+const writeLocal = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch (e) { return false; } };
+const removeLocal = key => { try { localStorage.removeItem(key); } catch (e) {} };
+const owner = () => readLocal(KEY + '-owner');
+const guest = () => fresh(owner() ? readLocal(KEY + ':guest') : readLocal(KEY));
+let S = guest();
 const HOSTED = !window.claude && location.protocol.startsWith('http') && !/^(localhost|127\.)/.test(location.hostname);
 const authMode = () => !!(window.Cloud && Cloud.available);
-let cloudT, cloudUid = null;
+let cloudT, cloudUid = null, syncState = null, authGeneration = 0;
+const progressKey = uid => KEY + ':user:' + uid;
+let syncStatus = 'local';
+function showSync(status = syncStatus) {
+  syncStatus = status;
+  const el = $('#sync-status');
+  if (!el) return;
+  if (status === 'local' && !navigator.onLine) status = 'offline';
+  const labels = {
+    local: 'נשמר במכשיר', saving: 'מסנכרן…', synced: 'מסונכרן', offline: 'אופליין · נשמר במכשיר',
+    error: 'נשמר במכשיר · ינסה שוב', storage: 'לא ניתן לשמור במכשיר'
+  };
+  if (el.textContent !== labels[status]) el.textContent = labels[status] || '';
+  el.dataset.state = status;
+  el.hidden = !HOSTED || (authMode() && !Cloud.user);
+}
+function persist(state, progress = S) {
+  const saved = writeLocal(progressKey(state.uid), { base: state.base, progress });
+  if (!saved) showSync('storage');
+  return saved;
+}
+function scheduleSync(delay = 1200) {
+  clearTimeout(cloudT);
+  if (!syncState || !authMode() || Cloud.user?.uid !== syncState.uid || !navigator.onLine) return;
+  cloudT = setTimeout(() => { flushSync(); }, delay);
+}
+async function flushSync() {
+  const state = syncState;
+  if (!state || state.busy || !authMode() || Cloud.user?.uid !== state.uid || !navigator.onLine) return;
+  state.busy = true;
+  const sent = ProgressSync.copy(S);
+  showSync('saving');
+  try {
+    const merged = fresh(await Cloud.sync(state.uid, state.base, sent));
+    if (syncState !== state || Cloud.user?.uid !== state.uid) return;
+    S = fresh(ProgressSync.merge(sent, S, merged));
+    state.base = ProgressSync.copy(merged);
+    const saved = persist(state);
+    showSync(saved ? 'synced' : 'storage');
+    if (!ProgressSync.equal(state.base, S)) scheduleSync();
+  } catch (e) {
+    if (syncState === state) {
+      if (persist(state)) showSync(navigator.onLine ? 'error' : 'offline');
+      scheduleSync(15000);
+    }
+  } finally {
+    state.busy = false;
+  }
+}
 const save = () => {
-  try { localStorage.setItem(KEY, JSON.stringify(S)) } catch (e) {}
-  if (authMode() && Cloud.user && cloudUid === Cloud.user.uid) {
-    clearTimeout(cloudT);
-    cloudT = setTimeout(() => Cloud.save(S).catch(e => console.warn('cloud save', e)), 1200);
+  if (syncState && cloudUid === syncState.uid && authMode() && Cloud.user?.uid === syncState.uid) {
+    if (persist(syncState)) showSync(navigator.onLine ? 'saving' : 'offline');
+    scheduleSync();
+  } else {
+    const key = owner() ? KEY + ':guest' : KEY;
+    showSync(writeLocal(key, S) ? (navigator.onLine ? 'local' : 'offline') : 'storage');
   }
 };
+addEventListener('online', () => { showSync(syncState ? 'saving' : 'local'); scheduleSync(0); });
+addEventListener('offline', () => showSync('offline'));
+addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && syncState) scheduleSync(0);
+});
 /* ---------- לשון פנייה לפי מגדר ---------- */
 const heb = t => (S.gender === 'f' && window.FEM && window.FEM[t]) || t;
 const G = (m, f) => S.gender === 'f' ? f : m;
@@ -198,6 +255,7 @@ function grade(id, g) {
     if (g === 3) { c.iv = c.reps === 0 ? 3 : Math.round(Math.max(1, c.iv) * c.ease * 1.3); c.ease += .15; }
     c.reps++; c.due = Date.now() + c.iv * DAY;
   }
+  c.reviewedAt = Date.now();
   activity(); save();
 }
 
@@ -315,17 +373,32 @@ function resultHtml(target, said) {
   return { pct: r.pct, html: `<div class="res"><span class="pct">${r.pct}%</span> · ${msg}<div class="en" style="margin-top:6px;text-align:left">${r.html}</div><div class="muted small" style="margin-top:4px">שמענו: <span class="en">${esc(said)}</span></div></div>` };
 }
 
-const aiAvailable = () => !!(cap.sample || (CFG.aiEndpoint && location.protocol.startsWith('http') && !window.claude));
+const aiAvailable = () => !!(cap.sample || (navigator.onLine && authMode() && Cloud.user && CFG.aiEndpoint && !window.claude));
 async function askAI(prompt) {
   if (S.gender) prompt += `\n\nThe learner is ${S.gender === 'f' ? 'a woman' : 'a man'}: whenever you write Hebrew to or about the learner, use ${S.gender === 'f' ? 'feminine' : 'masculine'} singular forms.`;
   if (cap.sample) { const r = await cap.sample(prompt, { cache: false, modelTier: 'quick' }); return r.text; }
   const headers = { 'Content-Type': 'application/json' };
   if (authMode() && Cloud.user) headers.Authorization = 'Bearer ' + await Cloud.token();
-  const res = await fetch(CFG.aiEndpoint, { method: 'POST', headers, body: JSON.stringify({ prompt }) });
-  if (res.status === 429) throw { code: 'rate_limited' };
+  if (!navigator.onLine) throw new Error('offline');
+  const res = await fetch(CFG.aiEndpoint, { method: 'POST', headers, body: JSON.stringify({ prompt }), ...(typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(40000) } : {}) });
+  if (res.status === 429) {
+    const j = await res.json().catch(() => ({}));
+    throw { code: 'rate_limited', limit: j.limit };
+  }
   if (!res.ok) throw new Error('ai ' + res.status);
   return (await res.json()).text;
 }
+const recentTranscript = log => {
+  const lines = [];
+  let remaining = 4800;
+  for (let i = log.length - 1; i >= 0 && remaining > 0; i--) {
+    const line = (log[i].who === 'ai' ? 'CHARACTER: ' : 'LEARNER: ') + String(log[i].text).slice(0, 1200);
+    if (line.length > remaining && lines.length) break;
+    lines.unshift(line.slice(0, remaining));
+    remaining -= line.length + 1;
+  }
+  return lines.join('\n');
+};
 const parseJSON = t => { const m = String(t).match(/\{[\s\S]*\}/); return m ? JSON.parse(m[0]) : null; };
 
 let flashT;
@@ -337,13 +410,13 @@ function route() {
   stopSpeak(); if (cur.cleanup) try { cur.cleanup() } catch (e) {} cur = {};
   const hh = location.hash.slice(1) || 'home';
   document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === hh || (a.dataset.nav === 'map' && (hh.startsWith('s-') || hh.startsWith('go-')))));
-  drawWho();
+  drawWho(); showSync();
+  document.body.classList.remove('in-flow');
   if (HOSTED && !(window.Cloud && Cloud.ready)) { view.innerHTML = '<p class="muted">טוען…</p>'; return; }
   if (authMode() && !Cloud.user) return renderAuth();
   if (authMode() && cloudUid !== Cloud.user.uid) { view.innerHTML = '<p class="muted">טוען את ההתקדמות שלך…</p>'; return; }
   const h = location.hash.slice(1) || 'home';
-  if (h === 'account') return renderAccount();
-  document.body.classList.remove('in-flow');
+  if (h === 'account' && authMode() && Cloud.user) return renderAccount();
   if (h === 'lesson') return renderLesson();
   if (h === 'map') return renderMap();
   if (h.startsWith('vocab-')) return renderVocab(+h.slice(6));
@@ -366,24 +439,46 @@ function drawWho() {
   else w.hidden = true;
 }
 addEventListener('cloud-auth', async () => {
+  const generation = ++authGeneration;
+  clearTimeout(cloudT);
   if (authMode() && Cloud.user) {
     const uid = Cloud.user.uid;
-    if (cloudUid === uid) return route();
+    if (cloudUid === uid && syncState) { scheduleSync(0); return; }
+    cloudUid = null; syncState = null;
     route();
-    let remote = null;
-    try { remote = await Cloud.load(); } catch (e) { console.warn('cloud load', e); }
-    if (!Cloud.user || Cloud.user.uid !== uid) return;
-    let mine = null; try { mine = JSON.parse(localStorage.getItem(KEY + '-owner')); } catch (e) {}
-    // משתמש קיים: ההתקדמות מהענן. משתמש חדש: ממשיכים מההתקדמות שכבר יש בדפדפן הזה (אם היא לא של משתמש אחר)
-    if (remote) S = fresh(remote);
-    else if (mine && mine !== uid) S = fresh();
+    const record = readLocal(progressKey(uid));
+    const legacy = owner() === uid ? readLocal(KEY) : (!owner() ? readLocal(KEY) : null);
+    let remote = null, loaded = false;
+    let timeout;
+    try {
+      if (!navigator.onLine) throw new Error('offline');
+      remote = await Promise.race([
+        Cloud.load(uid), new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('load timeout')), 3500); })
+      ]);
+      loaded = true;
+    } catch (e) { console.warn('cloud load', e); }
+    finally { clearTimeout(timeout); }
+    if (generation !== authGeneration || !Cloud.user || Cloud.user.uid !== uid) return;
+    const base = fresh(record?.base);
+    const local = fresh(record?.progress || legacy);
+    const remoteState = fresh(remote);
+    S = record || legacy
+      ? (loaded && remote ? fresh(ProgressSync.merge(base, local, remoteState)) : local)
+      : remoteState;
+    // A legacy snapshot has no acknowledged baseline: never demote a learner
+    // when both old local data and established cloud progress exist.
+    if (!record && legacy && remote) S.level = Math.max(local.level || 0, remoteState.level || 0);
     if (pendingGender && !S.gender) { S.gender = pendingGender; S.avatar = pendingGender; }
+    syncState = { uid, base: ProgressSync.copy(loaded ? remoteState : base), busy: false };
     cloudUid = uid;
-    try { localStorage.setItem(KEY + '-owner', JSON.stringify(uid)); } catch (e) {}
-    save();
-    if (!remote) Cloud.save(S).catch(() => {});
+    if (persist(syncState)) {
+      if (writeLocal(KEY + '-owner', uid)) removeLocal(KEY);
+      showSync(loaded && ProgressSync.equal(syncState.base, S) ? 'synced' : navigator.onLine ? 'saving' : 'offline');
+    }
+    if (!loaded || !ProgressSync.equal(syncState.base, S)) scheduleSync(0);
   } else {
-    cloudUid = null;
+    cloudUid = null; syncState = null; S = guest();
+    showSync(navigator.onLine ? 'local' : 'offline');
   }
   route();
 });
@@ -446,12 +541,16 @@ function renderAccount() {
       <p class="muted small">ההתקדמות נשמרת אוטומטית בחשבון ומסתנכרנת בין מכשירים.</p>
       <button class="btn" id="out">התנתקות</button></div>`;
   $('#out').onclick = async () => {
+    const button = $('#out'); button.disabled = true;
     clearTimeout(cloudT);
-    try { await Cloud.save(S); } catch (e) {}
-    S = fresh(); try { localStorage.removeItem(KEY); localStorage.removeItem(KEY + '-owner'); } catch (e) {}
-    cloudUid = null;
-    await Cloud.signOut();
-    location.hash = '#home';
+    try {
+      if (syncState) {
+        if (!persist(syncState)) { flash('לא ניתן לשמור התקדמות במכשיר. נסו שוב לפני ההתנתקות.'); button.disabled = false; return; }
+        if (navigator.onLine) await Promise.race([flushSync(), new Promise(r => setTimeout(r, 1500))]);
+      }
+      await Cloud.signOut();
+      location.hash = '#home';
+    } catch (e) { button.disabled = false; flash('לא ניתן להתנתק כרגע. נסו שוב.'); }
   };
 }
 
@@ -490,7 +589,13 @@ function renderHome() {
   }
   // 4. הצעד הבא בלבד
   const due = dueCards().length, ns = nextStation();
-  const meta = `<p class="solo-meta">מסע ${JN()} · ${LEVELS[JN()]} · יעד היום ${Math.min(todayN(), goalN())}/${goalN()} · ${streak() === 1 ? 'יום אחד ברצף' : streak() + ' ימים ברצף'}</p>`;
+  const done = Math.min(todayN(), goalN());
+  const meta = `<section class="daily-panel" aria-label="התקדמות יומית">
+    <div class="daily-heading"><span>יעד היום · ${S.goalMin} דקות</span><b>${done}/${goalN()}</b></div>
+    <progress value="${done}" max="${goalN()}" aria-label="התקדמות ביעד היומי"></progress>
+    <div class="daily-heading muted small"><span>${streak()} ימים ברצף</span><span>${due} ביטויים לחזרה</span></div>
+    <div class="quick-links"><a href="#lesson">${ic('book')} שיעור יומי</a><a href="#trip">${ic('plane')} הטיסה שלי</a><a href="#sos">${ic('cross')} שלף חירום</a></div>
+    </section>`;
   if (due >= 5 && S.lastReview !== today) {
     view.innerHTML = `<div class="solo"><span class="stampc" style="--ink:var(--blue)">${ic('book')}</span><h1>חזרה קצרה</h1><p>${due} ביטויים מחכים לרענון.</p>
       <div class="solo-actions"><a class="btn pri big" href="#review">להתחיל</a>${ns ? `<a class="linkb" href="#go-${ns.id}">לדלג להמשך המסע</a>` : ''}</div>${meta}</div>`;
@@ -945,7 +1050,7 @@ function renderScenario(sc) {
     const logEl = $('#log');
     const cb = $('#call'); if (cb) cb.onclick = () => callMode(sc);
     const add = html => { logEl.insertAdjacentHTML('beforeend', html); logEl.lastElementChild.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return logEl.lastElementChild; };
-    const transcript = () => log.map(m => (m.who === 'ai' ? 'CHARACTER: ' : 'LEARNER: ') + m.text).join('\n');
+    const transcript = () => recentTranscript(log);
     const base = `You are role-playing ${sc.role} in a short spoken English practice scene for a Hebrew-speaking traveler. Learner level: ${CEFR[lv]}. Stay in character, keep each reply to 1-3 short sentences, ask a question that moves the scene forward, and never switch to Hebrew in "reply".`;
     let busy = false;
     async function turn(extra) {
@@ -969,7 +1074,7 @@ function renderScenario(sc) {
         speak(j.reply);
       } catch (e) {
         t.remove();
-        add(`<div class="fix">${e && e.code === 'rate_limited' ? 'יותר מדי בקשות ברצף. חכו רגע ונסו שוב.' : e && e.code === 'not_granted' ? 'השיחה עם AI לא אושרה בתצוגה הזו.' : 'משהו השתבש בחיבור ל-AI. נסו שוב.'}</div>`);
+        add(`<div class="fix">${e && e.code === 'rate_limited' ? (e.limit === 'daily' ? 'הגעתם למכסה היומית. נסו שוב מחר.' : 'יותר מדי בקשות ברצף. חכו רגע ונסו שוב.') : e && e.code === 'not_granted' ? 'השיחה עם AI לא אושרה בתצוגה הזו.' : 'משהו השתבש בחיבור ל-AI. נסו שוב.'}</div>`);
       }
       busy = false;
     }
@@ -1014,7 +1119,7 @@ function callMode(sc) {
   const lv = S.level || 1, log = [], turns = [];
   let active = true, sess = null, state = 'thinking', showText = false, t0 = Date.now(), timer, usedTap = false;
   const base = `You are role-playing ${sc.role} in a spoken, phone-call-like English practice scene with a Hebrew-speaking traveler. Learner level: ${CEFR[lv]}. Stay in character. Speak naturally but keep each reply to 1-2 short sentences, and end with a question or prompt that keeps the scene going. No lists, emojis or stage directions.`;
-  const transcript = () => log.map(m => (m.who === 'ai' ? 'CHARACTER: ' : 'LEARNER: ') + m.text).join('\n');
+  const transcript = () => recentTranscript(log);
   view.innerHTML = `<div class="call" data-state="thinking">
     <div class="call-top"><span class="muted small">שיחה קולית · ${esc(sc.he)}</span><span id="clock" class="small">0:00</span></div>
     <div class="avatar"><span class="ring"></span><span class="face">${ic(sc.icon)}</span></div>
@@ -1046,8 +1151,8 @@ function callMode(sc) {
     let j;
     try { j = await aiTurn(); } catch (e) {
       if (!active) return;
-      set('idle', e && e.code === 'rate_limited' ? 'הגעתם למכסה היומית. נסו שוב מחר.' : 'בעיה בחיבור. לחצו על המיקרופון כדי לנסות שוב.');
-      talk.onclick = () => { if (state === 'idle') step(); }; return;
+      set('idle', e && e.code === 'rate_limited' ? (e.limit === 'minute' ? 'יותר מדי בקשות ברצף. חכו רגע ונסו שוב.' : 'הגעתם למכסה היומית. נסו שוב מחר.') : 'בעיה בחיבור. לחצו על המיקרופון כדי לנסות שוב.');
+      return;
     }
     if (!active) return;
     const last = turns[turns.length - 1];
@@ -1082,6 +1187,7 @@ function callMode(sc) {
     } catch (e) { usedTap = true; set('tap', 'לחצו על המיקרופון כדי לדבר'); }
   }
   talk.onclick = () => {
+    if (state === 'idle') { step(); return; }
     if (state === 'listening' && sess) { sess.stop(); return; }
     if (state === 'speaking') { stopSpeak(); return; }
     if (state === 'tap') startListening(false);
@@ -1127,8 +1233,8 @@ async function callSummary(sc, lv, log, turns, dur) {
   });
   $('#again').onclick = () => callMode(sc);
   try {
-    const stats = `turns: ${turns.length}, avg words per turn: ${avgWords}, speech-recognition confidence: ${clarity == null ? 'unknown' : clarity + '%'}, seconds to answer per turn: ${turns.map(t => t.wait).join(', ')}`;
-    const raw = await askAI(`A Hebrew-speaking learner (${CEFR[lv]}) just finished a SPOKEN role-play (${sc.en}). Their lines were captured by speech recognition, so ignore punctuation and capitalization.\nStats: ${stats}\nTranscript:\n${log.map(m => (m.who === 'ai' ? 'CHARACTER: ' : 'LEARNER: ') + m.text).join('\n')}\n\nWrite short, encouraging spoken-skills feedback IN HEBREW: 1) fluency (sentence length, hesitation), 2) clarity, and if the recognized text suggests a mispronounced word (a wrong but similar-sounding word), mention it, 3) one concrete tip for next time. Plain text, no markdown symbols, max 110 words.`);
+    const stats = `turns: ${turns.length}, avg words per turn: ${avgWords}, speech-recognition confidence: ${clarity == null ? 'unknown' : clarity + '%'}, seconds to answer per turn: ${turns.slice(-20).map(t => t.wait).join(', ')}`;
+    const raw = await askAI(`A Hebrew-speaking learner (${CEFR[lv]}) just finished a SPOKEN role-play (${sc.en}). Their lines were captured by speech recognition, so ignore punctuation and capitalization.\nStats: ${stats}\nTranscript:\n${recentTranscript(log)}\n\nWrite short, encouraging spoken-skills feedback IN HEBREW: 1) fluency (sentence length, hesitation), 2) clarity, and if the recognized text suggests a mispronounced word (a wrong but similar-sounding word), mention it, 3) one concrete tip for next time. Plain text, no markdown symbols, max 110 words.`);
     const fb = $('#fb'); if (fb) { fb.classList.remove('muted'); fb.textContent = String(raw).trim(); }
   } catch (e) { const fb = $('#fb'); if (fb) fb.textContent = 'לא הצלחנו להכין משוב הפעם.'; }
 }
@@ -1198,10 +1304,13 @@ function renderReview() {
 /* --- שיעור יומי --- */
 function nextUnit() {
   const lvl = Math.max(1, S.level || 1), t = tripInfo();
-  const order = t && t.active ? t.focus.concat(STATIONS.filter(x => !t.focus.includes(x))) : STATIONS.filter(isOpen);
-  const size = t && t.active ? t.perDay : 3;
-  for (const pass of [lvl, 3]) for (const sc of order) {
-    const c = sc.phrases.map((p, i) => ({ sc, p, i, id: sc.id + '.' + i })).filter(x => x.p[0] <= pass && !S.cards[x.id]);
+  const tripActive = t && t.active && !t.onTrip;
+  const order = tripActive ? t.focus.concat(STATIONS.filter(x => isOpen(x) && !t.focus.includes(x))) : STATIONS.filter(isOpen);
+  const size = tripActive ? t.perDay : ({ 5: 2, 10: 3, 20: 6 }[S.goalMin] || 3);
+  for (const sc of order) {
+    const focus = tripActive && t.focus.includes(sc);
+    const c = sc.phrases.map((p, i) => ({ sc, p, i, id: sc.id + '.' + i }))
+      .filter(x => (focus ? x.p[0] <= lvl : x.p[0] === lvl) && !S.cards[x.id]);
     if (c.length) return { sc, fresh: c.slice(0, size) };
   }
   return { sc: null, fresh: [] };
@@ -1306,8 +1415,9 @@ function tripInfo() {
   const lvl = Math.max(1, S.level || 1);
   const all = []; focus.forEach(sc => sc.phrases.forEach((p, i) => { if (p[0] <= lvl) all.push(sc.id + '.' + i); }));
   const learned = all.filter(id => S.cards[id]).length, left = all.length - learned;
-  const perDay = Math.min(8, Math.max(3, Math.ceil(left / Math.max(1, daysLeft))));
-  return { t, daysLeft, focus, total: all.length, learned, left, perDay, active: daysLeft >= 0, onTrip: daysLeft <= 0 };
+  const required = Math.ceil(left / Math.max(1, daysLeft));
+  const perDay = Math.min(8, Math.max(3, required));
+  return { t, daysLeft, focus, total: all.length, learned, left, perDay, required, active: daysLeft >= 0, onTrip: daysLeft <= 0 };
 }
 function tripCard() {
   const i = tripInfo();
@@ -1324,7 +1434,7 @@ function renderTrip() {
       <div class="route"><span><b>TLV</b><small>תל אביב</small></span><span class="line">${ic('plane')}</span><span><b style="font-size:clamp(26px,6vw,40px)">${esc(i.t.dest)}</b><small>${esc(i.t.date.split('-').reverse().join('.'))}</small></span></div>
       <div class="fields"><div><span>${i.onTrip ? 'סטטוס' : 'ימים לטיסה'}</span><b>${i.onTrip ? 'בטיול' : i.daysLeft}</b></div><div><span>מוכנות</span><b>${pct}%</b></div><div><span>נשארו ללמוד</span><b>${i.left}</b></div><div><span>ביום</span><b>${i.perDay}</b></div></div></div>
       <div class="stub"><div><span class="small">${i.onTrip ? 'במצב חירום' : 'השיעור של היום'}</span></div><a class="btn" style="background:#fff;color:#121a2b;border-color:#fff" href="${i.onTrip ? '#sos' : '#lesson'}">${i.onTrip ? 'שלף חירום' : 'להתחיל'}</a></div></section>
-    <section class="sec"><h2>התוכנית שלכם</h2><p class="muted" style="margin-top:0">${i.onTrip ? 'הנה מה שתרגלתם. ממשיכים לחזור כל יום כדי לשמור על זה טרי.' : `השיעור היומי מתמקד עכשיו בתרחישים האלה לפי הסדר: ${i.perDay} ביטויים חדשים ביום יספיקו כדי לסיים עד הטיסה.`}</p>
+    <section class="sec"><h2>התוכנית שלכם</h2><p class="muted" style="margin-top:0">${i.onTrip ? 'הנה מה שתרגלתם. ממשיכים לחזור כל יום כדי לשמור על זה טרי.' : `השיעור היומי מתמקד עכשיו בתרחישים האלה לפי הסדר: ${i.required > 8 ? 'נשאר מעט זמן: נדרשים כ-' + i.required + ' ביטויים ביום לכיסוי מלא. מומלץ לתעדף את החשובים ביותר.' : i.left ? 'מומלץ לתרגל כ-' + i.perDay + ' ביטויים חדשים ביום.' : 'כל הביטויים בתוכנית נלמדו. עכשיו כדאי לחזור עליהם.'}`}</p>
       <div class="grid">${i.focus.map(sc => { const lvl = Math.max(1, S.level || 1), all = sc.phrases.filter(p => p[0] <= lvl).length, n = sc.phrases.filter((p, k) => p[0] <= lvl && S.cards[sc.id + '.' + k]).length;
         return `<a class="dest" href="#s-${sc.id}"><span class="ico">${n >= all ? ic('check') : ic(sc.icon)}</span><span style="flex:1"><b>${sc.he}</b><span class="muted small">${n}/${all} ביטויים</span><div class="bar"><i style="width:${all ? n / all * 100 : 0}%"></i></div></span></a>`; }).join('')}</div></section>
     <section class="sec qcard"><h2 style="margin:0 0 6px">טיפים ל${esc(i.t.dest)}</h2><div id="tips">${i.t.tips ? '' : `<p class="muted" style="margin-top:0">טיפים קצרים על שפה, נימוס, טיפים ומשפטים שימושיים ליעד שלכם.</p>`}</div>
@@ -1437,6 +1547,6 @@ function renderMethod() {
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => {};
 if ('serviceWorker' in navigator && !window.claude) { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {} }
 // אם החיבור ל-Firebase לא נטען (למשל בלי אינטרנט), ממשיכים עם ההתקדמות שבמכשיר
-if (HOSTED) setTimeout(() => { if (!window.Cloud) { window.Cloud = { available: false, ready: true }; flash('אין חיבור לחשבון. ההתקדמות נשמרת במכשיר בינתיים.'); route(); } }, 10000);
+if (HOSTED) setTimeout(() => { if (!window.Cloud) { window.Cloud = { available: false, ready: true }; showSync('offline'); flash('אין חיבור לחשבון. אפשר לתרגל במצב מקומי.'); route(); } }, 10000);
 route();
 }

@@ -338,7 +338,7 @@ function sayBox(el, onResult, placeholder = 'אמרו או הקלידו באנג
   el.innerHTML = `<div class="say">${canListen() ? `<button class="ib" data-mic aria-label="דברו">${ic('mic')}</button>` : ''}<input type="text" lang="en" autocomplete="off" placeholder="${esc(placeholder)}" aria-label="תשובה באנגלית"><button class="ib" data-go aria-label="בדיקה">${ic('send')}</button></div>`;
   const inp = el.querySelector('input'), mic = el.querySelector('[data-mic]');
   let sess = null;
-  const done = t => { t = (t || '').trim(); if (t) onResult(t); };
+  const done = t => { t = (t || '').trim(); if (t && el.isConnected) onResult(t); };
   if (mic) mic.onclick = () => {
     if (sess) { sess.stop(); return; }
     mic.classList.add('live'); inp.value = '';
@@ -663,19 +663,30 @@ function answerThen(el, ok, text, next) {
   speak(text).then(after, after);
   setTimeout(after, 12000);
 }
+// In-scene dialogue uses a comic speech strip rather than covering the artwork.
+function paintSceneBubble(fig, say) {
+  if (!fig) return;
+  fig.querySelectorAll('.sbub').forEach(b => b.remove());
+  if (!say) return;
+  const b = document.createElement('div');
+  b.className = 'sbub scene-strip ' + (say.think ? 'sb-think ' : 'sb-talk ') + say.who;
+  const actor = document.createElement('span');
+  actor.className = 'scene-actor';
+  actor.textContent = say.who === 'you' ? (say.think ? 'המחשבה שלך' : 'התור שלך') : 'הדמות';
+  const words = document.createElement('span');
+  words.className = 'scene-words'; words.textContent = say.text;
+  words.dir = say.think ? 'rtl' : 'ltr';
+  words.lang = say.think ? 'he' : 'en';
+  b.append(actor, words);
+  fig.appendChild(b);
+}
 const goScene = (sc, m, say) => {
   const fig = $('#scene'); if (!fig) return;
   const svg = fig.querySelector('svg');
+  if (svg?.dataset.scene !== sc.id) return;
   if (m) for (const w of ['you', 'them']) if (m[w]) ILLU.setMood(svg, sc.id, w, m[w]);
-  if (say === undefined) return;
-  fig.querySelectorAll('.sbub').forEach(b => b.remove());
-  if (!say) return;
-  const pos = ILLU.bubblePos(sc.id)[say.who] || [4, 4];
-  const b = document.createElement('div');
-  b.className = 'sbub ' + (say.think ? 'sb-think ' : 'sb-talk ') + say.who;
-  b.style.left = pos[0] + '%'; b.style.top = pos[1] + '%'; b.textContent = say.text;
-  if (!say.think) { b.lang = 'en'; b.dir = 'ltr'; }
-  fig.appendChild(b);
+  if (m?.them === 'happy' || m?.you === 'happy') ILLU.cue(svg);
+  if (say !== undefined) paintSceneBubble(fig, say);
 };
 /* מבחן קפיצה: מי שיודע את כל ביטויי התחנה מקבל חותמת מיד */
 function testOut(sc, items, DL) {
@@ -775,6 +786,7 @@ function renderGo(sc) {
     el.innerHTML = `${pic()}<span class="solo-kicker">${esc(chapterOf(sc.id))}</span><h1>${esc(sc.he)}</h1><p>${esc(STORY[sc.id] || '')}</p>
       <div class="solo-actions"><button class="btn pri big" id="n">מתחילים</button>${!stamped(sc) ? `<button class="btn big" id="jump">${G('כבר יודע? מבחן קפיצה', 'כבר יודעת? מבחן קפיצה')}</button>` : ''}<a class="linkb" href="#s-${sc.id}">כל הביטויים של התחנה</a></div>`;
     $('#n').onclick = next;
+    if (comic) ILLU.cue(el.querySelector('.scene svg'));
     const j = $('#jump'); if (j) j.onclick = () => testOut(sc, items, DL);
   });
   // ביטוי בכל מסך
@@ -816,9 +828,11 @@ function renderGo(sc) {
         <div class="row" style="justify-content:center"><button class="ib" id="pl" aria-label="השמעה">${ic('speaker')}</button></div>
         <div class="solo-actions"><button class="btn pri big" id="n">המשך</button></div>`;
       $('#tr').onclick = () => { $('#he').hidden = false; $('#tr').hidden = true; };
-      $('#pl').onclick = () => speak(l[1]);
+      const readLine = () => { if (!el.isConnected) return; if (comic) goScene(sc, { them: 'talk' }); speak(l[1]).then(() => { if (comic && el.isConnected) goScene(sc, { them: 'neutral' }); }); };
+      if (comic) goScene(sc, { them: 'neutral' }, { who: 'them', text: l[1] });
+      const autoRead = setTimeout(readLine, 300);
+      $('#pl').onclick = () => { clearTimeout(autoRead); readLine(); };
       $('#n').onclick = next;
-      setTimeout(() => { if (!el.isConnected) return; if (comic) goScene(sc, { them: 'talk' }, { who: 'them', text: l[1] }); speak(l[1]).then(() => { if (comic && el.isConnected) goScene(sc, { them: 'neutral' }); }); }, 300);
     } else {
       el.innerHTML = hard
         ? `${pic()}<div class="thought big" data-raw id="th">?</div><span class="muted small">מה הייתם עונים? אמרו את זה באנגלית.</span><button class="linkb" id="hint">רמז בעברית</button>`
@@ -827,7 +841,7 @@ function renderGo(sc) {
         <div id="sb"></div><div id="rs"></div>
         <div class="solo-actions"><button class="btn big" id="sh">הצג תשובה</button><button class="btn pri big" id="n" hidden>המשך</button></div>`;
       const hb = $('#hint'); if (hb) hb.onclick = () => { $('#th').textContent = heb(l[2]); hb.remove(); };
-      if (comic) setTimeout(() => el.isConnected && goScene(sc, { you: 'think' }, { who: 'you', text: hard ? '…?' : heb(l[2]), think: true }), 300);
+      if (comic) goScene(sc, { you: 'think' }, { who: 'you', text: hard ? '…?' : heb(l[2]), think: true });
       const done = pct => {
         $('#sh').hidden = true; const nb = $('#n'); nb.hidden = false; nb.focus();
         if (comic) { goScene(sc, { you: 'talk' }, { who: 'you', text: l[1] }); setTimeout(() => el.isConnected && goScene(sc, { them: pct >= 70 ? 'happy' : pct == null ? 'neutral' : 'confused', you: pct >= 70 ? 'happy' : 'neutral' }), 900); }
@@ -912,23 +926,15 @@ function renderScenario(sc) {
   const pos = STATIONS.indexOf(sc);
   const comic = !!(window.ILLU && ILLU.has(sc.id));
   const mood = {};
-  // מעדכן את הבעות הדמויות ואת בועת הדיבור/המחשבה שבתוך האיור
+  let sceneRoot;
+  // A delayed callback may only update the comic that launched it.
   const setMood = (m, say) => {
-    const svg = $('#scene svg'); if (!svg) return;
+    if (!sceneRoot?.isConnected) return;
+    const svg = sceneRoot.querySelector('svg');
+    if (!svg || svg.dataset.scene !== sc.id) return;
     for (const w of ['you', 'them']) if (m[w] && m[w] !== mood[w]) { mood[w] = m[w]; ILLU.setMood(svg, sc.id, w, m[w]); }
-    if (say !== undefined) sceneBubble(say);
-  };
-  const sceneBubble = say => {
-    const fig = $('#scene'); if (!fig) return;
-    fig.querySelectorAll('.sbub').forEach(b => b.remove());
-    if (!say) return;
-    const pos = ILLU.bubblePos(sc.id)[say.who] || [4, 4];
-    const b = document.createElement('div');
-    b.className = 'sbub ' + (say.think ? 'sb-think ' : 'sb-talk ') + say.who;
-    b.style.left = pos[0] + '%'; b.style.top = pos[1] + '%';
-    b.textContent = say.text;
-    if (!say.think) { b.lang = 'en'; b.dir = 'ltr'; }
-    fig.appendChild(b);
+    if (m.them === 'happy' || m.you === 'happy') ILLU.cue(svg);
+    if (say !== undefined) paintSceneBubble(sceneRoot, say);
   };
   const shell = () => {
     const st = stState(sc), nx = STATIONS[pos + 1];
@@ -942,15 +948,8 @@ function renderScenario(sc) {
       ${stamped(sc) && pos >= 0 ? `<div class="note sec row" style="justify-content:space-between"><span><b>יש לכם חותמת בתחנה הזאת.</b> ${nx ? 'התחנה הבאה: ' + esc(nx.he) : 'סיימתם את כל המסע!'}</span>${nx ? `<a class="btn pri" href="#s-${nx.id}">לתחנה הבאה</a>` : ''}</div>` : ''}`;
     view.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { stopSpeak(); tab = b.dataset.t; shell(); });
     view.querySelectorAll('[data-av]').forEach(b => b.onclick = () => { setGender(b.dataset.av); shell(); });
-    if (comic && !shell.intro) {
-      shell.intro = true;
-      const L0 = sc.dialogues[0].lines, first = L0.find(l => l[0] === 'them');
-      const t1 = setTimeout(() => { if (first) setMood({ them: 'talk' }, { who: 'them', text: first[1] }); }, 900);
-      const t2 = setTimeout(() => setMood({ them: 'neutral' }), 3200);
-      const t3 = setTimeout(() => { const y = L0.find(l => l[0] === 'you'); if (y) setMood({ you: 'think' }, { who: 'you', text: heb(y[2]), think: true }); }, 3600);
-      const t4 = setTimeout(() => setMood({ you: 'neutral' }, null), 7600);
-      cur.cleanup = () => [t1, t2, t3, t4].forEach(clearTimeout);
-    }
+    sceneRoot = $('#scene'); delete mood.you; delete mood.them;
+    if (comic && !shell.intro) { shell.intro = true; ILLU.cue(sceneRoot.querySelector('svg')); }
     ({ phrases, dialog, ai: aiPane })[tab]();
   };
   cur.rerender = () => { if (tab === 'ai') shell(); };
@@ -991,7 +990,8 @@ function renderScenario(sc) {
 
   function dialog() {
     const DL = sc.dialogues[di] || sc.dialogues[0], pane = $('#pane'), L = DL.lines;
-    let mode = 'read', step = 0, playing = false;
+    let mode = 'read', step = 0, playing = false, epoch = 0;
+    const active = token => pane.isConnected && token === epoch;
     const draw = () => {
       const shown = mode === 'read' ? L : L.slice(0, step);
       pane.innerHTML = `${sc.dialogues.length > 1 ? `<div class="row" style="margin-bottom:10px">${sc.dialogues.map((d, n) => `<button class="chip ${n === di ? 'on' : ''}" data-di="${n}">${esc(d.title)}</button>`).join('')}</div>` : ''}<h3 style="margin-bottom:4px">${esc(DL.title)}</h3>
@@ -1003,17 +1003,24 @@ function renderScenario(sc) {
         </div>
         <div class="chat">${shown.map((l, k) => bubble(l, k)).join('')}</div>
         <div id="stage" style="margin-top:12px"></div>`;
-      pane.querySelectorAll('[data-di]').forEach(b => b.onclick = () => { stopSpeak(); playing = false; di = +b.dataset.di; dialog(); });
-      pane.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { stopSpeak(); playing = false; mode = b.dataset.m; step = 0; draw(); if (mode === 'role') advance(); });
+      pane.querySelectorAll('[data-di]').forEach(b => b.onclick = () => { epoch++; stopSpeak(); playing = false; di = +b.dataset.di; dialog(); });
+      pane.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { epoch++; stopSpeak(); playing = false; mode = b.dataset.m; step = 0; draw(); if (mode === 'role') advance(); });
       const pa = pane.querySelector('[data-playall]');
       if (pa) pa.onclick = async () => {
-        if (playing) { playing = false; stopSpeak(); draw(); return; }
-        playing = true; draw();
-        for (let k = 0; k < L.length && playing; k++) { hi(k); if (comic) setMood(L[k][0] === 'you' ? { you: 'talk', them: 'neutral' } : { them: 'talk', you: 'neutral' }, { who: L[k][0], text: L[k][1] }); await speak(L[k][1]); if (comic) setMood({ you: 'neutral', them: 'neutral' }); await new Promise(r => setTimeout(r, L[k][0] === 'you' ? 1600 : 300)); }
-        playing = false; hi(-1); if (comic) setMood({ you: 'neutral', them: 'neutral' }, null); draw();
+        if (playing) { epoch++; playing = false; stopSpeak(); if (comic) setMood({you:'neutral',them:'neutral'},null); draw(); return; }
+        const token = ++epoch; playing = true; draw();
+        for (let k = 0; k < L.length && playing && active(token); k++) { hi(k); if (comic) setMood(L[k][0] === 'you' ? { you: 'talk', them: 'neutral' } : { them: 'talk', you: 'neutral' }, { who: L[k][0], text: L[k][1] }); await speak(L[k][1]); if (!active(token)) return; if (comic) setMood({ you: 'neutral', them: 'neutral' }); await new Promise(r => setTimeout(r, L[k][0] === 'you' ? 1600 : 300)); }
+        if (!active(token)) return; playing = false; hi(-1); if (comic) setMood({ you: 'neutral', them: 'neutral' }, null); draw();
       };
-      pane.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => speak(L[+b.dataset.pl][1]));
-      pane.querySelectorAll('[data-pls]').forEach(b => b.onclick = () => speak(L[+b.dataset.pls][1], true));
+      const readOne = async (line, slow) => {
+        if (mode === 'role') return speak(line[1], slow);
+        const token = ++epoch; playing = false;
+        if (comic) setMood({you:'neutral',them:'neutral',[line[0]]:'talk'}, {who:line[0],text:line[1]});
+        await speak(line[1], slow);
+        if (comic && active(token)) setMood({you:'neutral',them:'neutral'});
+      };
+      pane.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => readOne(L[+b.dataset.pl],false));
+      pane.querySelectorAll('[data-pls]').forEach(b => b.onclick = () => readOne(L[+b.dataset.pls],true));
     };
     const hi = k => pane.querySelectorAll('.chat > div').forEach((m, i) => m.classList.toggle('hl', i === k));
     const av = S.avatar || S.gender || 'm';
@@ -1023,8 +1030,9 @@ function renderScenario(sc) {
       : `<div class="cl them"><span class="chead">${ILLU.head('them', sc.id, av, 'neutral')}</span><div class="cb"><div class="speech"><span class="en" lang="en">${esc(l[1])}</span><span class="he">${esc(heb(l[2]))}</span></div>${tools(k)}</div></div>`;
     const bubble = (l, k) => comic ? cbubble(l, k) : `<div class="msg ${l[0]}"><span class="who">${l[0] === 'you' ? 'אתם' : 'הצד השני'}</span><span class="en" lang="en">${esc(l[1])}</span><span class="he">${esc(heb(l[2]))}</span><div class="mt"><button class="ib" data-pl="${k}" aria-label="השמעה">${ic('speaker')}</button><button class="ib" data-pls="${k}" aria-label="השמעה איטית">${ic('slow')}</button></div></div>`;
     async function advance() {
-      while (step < L.length && L[step][0] === 'them') { step++; draw(); if (comic) setMood({ them: 'talk', you: 'neutral' }, { who: 'them', text: L[step - 1][1] }); await speak(L[step - 1][1]); if (comic) setMood({ them: 'neutral' }); if (mode !== 'role') return; }
-      if (comic && step < L.length) setTimeout(() => setMood({ you: 'think' }, { who: 'you', text: heb(L[step][2]), think: true }), 500);
+      const token = ++epoch;
+      while (step < L.length && L[step][0] === 'them') { step++; draw(); if (comic) setMood({ them: 'talk', you: 'neutral' }, { who: 'them', text: L[step - 1][1] }); await speak(L[step - 1][1]); if (!active(token)) return; if (comic) setMood({ them: 'neutral' }); if (mode !== 'role') return; }
+      if (comic && step < L.length) setMood({ you: 'think' }, { who: 'you', text: heb(L[step][2]), think: true });
       if (step >= L.length) { $('#stage').innerHTML = `<div class="prompt"><b>סיימתם את הדיאלוג!</b> נסו עכשיו את אותו מצב בשיחה חופשית עם AI.<div class="row" style="margin-top:10px"><button class="btn pri" data-again>שוב</button><button class="btn acc" data-goai>לשיחה עם הדמות</button></div></div>`; const was = stamped(sc); S.dlg = S.dlg || {}; S.dlg[skey(sc)] = 1; activity(2); afterProgress(sc, was);
         $('#stage [data-again]').onclick = () => { step = 0; draw(); advance(); };
         $('#stage [data-goai]').onclick = () => { tab = 'ai'; shell(); }; return; }
@@ -1039,7 +1047,7 @@ function renderScenario(sc) {
       const react = m => {
         if (!comic) return;
         setMood({ you: 'talk' }, { who: 'you', text: line[1] });
-        setTimeout(() => { setMood({ them: m, you: m === 'happy' ? 'happy' : 'neutral' }); const r = st.querySelector('[data-react]'); if (r) r.innerHTML = ILLU.head('them', sc.id, av, m); }, 900);
+        const prompt = st.firstElementChild; setTimeout(() => { if (!prompt?.isConnected) return; setMood({ them: m, you: m === 'happy' ? 'happy' : 'neutral' }); const r = st.querySelector('[data-react]'); if (r) r.innerHTML = ILLU.head('them', sc.id, av, m); }, 900);
       };
       sayBox(st.querySelector('[data-say]'), said => { const r = resultHtml(line[1], said); st.querySelector('[data-res]').innerHTML = r.html; activity(); react(r.pct >= 70 ? 'happy' : 'confused'); reveal(); }).focus();
       st.querySelector('[data-show]').onclick = () => { st.querySelector('[data-res]').innerHTML = comic ? '' : `<div class="res en" style="text-align:left">${esc(line[1])}</div>`; speak(line[1]); react('neutral'); reveal(); };

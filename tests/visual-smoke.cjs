@@ -22,7 +22,11 @@ const server = http.createServer((req,res) => {
       const page = await browser.newPage({viewport:size,colorScheme,reducedMotion,serviceWorkers:'block'});
       const errors=[]; page.on('pageerror',e=>errors.push(e.message));
       await page.route('**/*',route => route.request().url().startsWith(url) ? route.continue() : route.abort());
-      await page.addInitScript(() => localStorage.setItem('travel-english-v1',JSON.stringify({gender:'m',avatar:'m',level:1})));
+      await page.addInitScript(() => localStorage.setItem('travel-english-v1',JSON.stringify({gender:'m',avatar:'m',level:1,free:true})));
+      // Deterministic browser audio stub; no microphone or network required.
+      await page.addInitScript(() => {
+        Object.defineProperty(window,'speechSynthesis',{value:{cancel(){},getVoices(){return []},speak(u){setTimeout(()=>u.onend?.(),20)}}});
+      });
       await page.goto(url+'/#home');
       await page.locator('.journey-ticket').waitFor();
       await page.waitForFunction(()=>window.Cloud?.ready);
@@ -47,6 +51,33 @@ const server = http.createServer((req,res) => {
       await page.locator('a[data-nav="badges"]:visible').click();
       await page.locator('.passport-cover').waitFor();
       assert(await page.locator('.pstamp').count()>0);
+      await noOverflow();
+      const ids = await page.evaluate(()=>[...window.JOURNEY.flatMap(c=>c.ids),...window.SIDE_STATIONS]);
+      for(const id of ids){
+        await page.evaluate(id=>location.hash='#go-'+id,id);
+        const panel=page.locator('.flow .scene svg[data-scene="'+id+'"]');
+        await panel.waitFor();
+        assert.equal(await panel.locator('[data-who]').count(),2,id);
+        assert(await panel.locator('[data-prop]').count()>0,id);
+        await noOverflow();
+        const motion=await panel.evaluate(svg=>{
+          ILLU.cue(svg);
+          return [...svg.querySelectorAll('[data-prop]')].some(e=>e.getAnimations().length>0);
+        });
+        assert.equal(motion,reducedMotion!=='reduce',id);
+      }
+      // A real typed answer drives the character reaction and keeps the entire sentence visible.
+      await page.evaluate(()=>location.hash='#s-hotel');
+      await page.locator('#scene svg[data-scene="hotel"]').waitFor();
+      await page.locator('[data-t="dialog"]').click();
+      await page.locator('[data-m="role"]').click();
+      await page.locator('#stage input').waitFor();
+      const answer=await page.evaluate(()=>window.SCENARIOS.find(s=>s.id==='hotel').dialogues[0].lines.find(l=>l[0]==='you')[1]);
+      await page.locator('#stage input').fill(answer);
+      await page.locator('#stage [data-go]').click();
+      await page.locator('#scene .scene-words').waitFor();
+      assert.equal(await page.locator('#scene .scene-words').innerText(),answer);
+      await page.locator('#scene [data-who="them"] .mood-happy').waitFor();
       await noOverflow();
       assert.deepEqual(errors,[]);
       console.log('Travel journal browser smoke passed:',size.width,colorScheme,reducedMotion);

@@ -111,3 +111,19 @@ body .flow-progress i{width:100%;transform-origin:right center;transform:scaleX(
 .journal-entry .entry-label{font-size:10px;letter-spacing:.15em;font-weight:700;color:var(--tag);border-bottom:1px solid var(--journal-rule);padding-bottom:10px;width:100%}
 .journal-entry .stampc{margin-top:8px}
 .journal-entry .btn.pri{background:var(--navy);border-color:var(--navy);color:#fff5df;border-radius:5px}
+/* The comic panel tells the story; its prop only moves on entry or successful dialogue. */
+body .scene [data-prop]{transform-origin:center;transform-box:fill-box;animation:none}
+body .scene .fly,body .scene .cloud,body .scene .sun,body .scene .pop,
+body .scene .blinkt,body .scene .scan,body .scene .walker,body .scene .kg,
+body .scene .wave-arm,body .scene .ring path,body .scene .pp{animation:none}
+body .scene .walker{opacity:0}
+body .scene .mood-happy{animation:scene-smile 300ms var(--journal-ease) both}
+@keyframes scene-smile{40%{transform:translateY(-3px)}}
+body .scene .mood-confused .hd,body .scene .mood-think .hd{animation-duration:220ms}
+body .scene-strip.sbub{position:relative;inset:auto;width:auto;max-width:none;margin:13px 12px 12px;padding:8px 12px 10px;border-radius:7px;text-align:start;line-height:1.45;white-space:normal;overflow-wrap:anywhere;box-shadow:2px 2px 0 #2a2420;display:grid;gap:3px;animation:ink-bubble 160ms var(--journal-ease) both}
+body .scene-strip.sbub::after{bottom:auto;top:-9px;border:8px solid transparent;border-top:0;border-bottom:8px solid #2a2420;inset-inline-start:22px}
+body .scene-strip.sbub.you::after{inset-inline-start:auto;inset-inline-end:22px}
+.scene-actor{font-size:11px;color:#655b4c;font-weight:700}
+.scene-words{font-size:clamp(15px,3.6vw,18px);font-weight:500;text-align:start}
+body .scene-strip.sb-think{box-shadow:none}
+@media(prefers-reduced-motion:reduce){body .scene-strip.sbub{animation:none!important}}

@@ -530,6 +530,20 @@ function flow(steps, exit) {
   const next = () => { k++; if (k < steps.length) draw(); };
   draw();
 }
+// אחרי תשובה: משמיעים את התשובה הנכונה עד הסוף, ורק אז ממשיכים.
+// תשובה נכונה ממשיכה לבד אחרי ההשמעה; בטעות מחכים ללחיצה, כדי שיהיה זמן לראות ולשמוע את הנכון.
+function answerThen(el, ok, text, next) {
+  let gone = false;
+  const go = () => { if (!gone) { gone = true; next(); } };
+  const btn = document.createElement('button');
+  btn.className = 'btn pri big'; btn.textContent = 'המשך'; btn.onclick = go;
+  const wrap = document.createElement('div'); wrap.className = 'solo-actions'; wrap.appendChild(btn);
+  el.appendChild(wrap);
+  let spoken = false;
+  const after = () => { if (spoken) return; spoken = true; if (ok) setTimeout(go, 600); };
+  speak(text).then(after, after);
+  setTimeout(after, 12000);
+}
 const goScene = (sc, m, say) => {
   const fig = $('#scene'); if (!fig) return;
   const svg = fig.querySelector('svg');
@@ -559,7 +573,7 @@ function testOut(sc, items, DL) {
       el.querySelectorAll('.opts .btn').forEach(q => q.disabled = true);
       b.classList.add(ok ? 'ok' : 'no'); el.querySelector(`[data-i="${opts.indexOf(x.p)}"]`).classList.add('ok');
       if (!ok) wrong++;
-      setTimeout(next, 900);
+      answerThen(el, ok, x.p[1], next);
     });
   });
   if (youLine) steps.push((el, next) => {
@@ -610,7 +624,7 @@ function renderVocab(c) {
       const ok = opts[+b.dataset.i] === w;
       el.querySelectorAll('.opts .btn').forEach(q => q.disabled = true);
       b.classList.add(ok ? 'ok' : 'no'); el.querySelector(`[data-i="${opts.indexOf(w)}"]`).classList.add('ok');
-      if (ok) activity(); speak(w[0]); setTimeout(next, 1100);
+      if (ok) activity(); answerThen(el, ok, w[0], next);
     });
   }));
   steps.push(el => {
@@ -668,7 +682,7 @@ function renderGo(sc) {
       el.querySelectorAll('.opts .btn').forEach(q => q.disabled = true);
       b.classList.add(ok ? 'ok' : 'no'); el.querySelector(`[data-i="${opts.indexOf(x.p)}"]`).classList.add('ok');
       if (ok) activity(); else if (S.cards[x.id]) S.cards[x.id].due = Date.now() + 10 * 60e3;
-      speak(x.p[1]); setTimeout(next, 1300);
+      answerThen(el, ok, x.p[1], next);
     });
   }));
   // הדיאלוג
@@ -1256,7 +1270,7 @@ function renderLesson() {
         view.querySelectorAll('.opts .btn').forEach(x => x.disabled = true);
         b.classList.add(ok ? 'ok' : 'no'); view.querySelector(`[data-i="${opts.indexOf(p)}"]`).classList.add('ok');
         if (ok) { good++; activity(); } else if (S.cards[st.x.id]) S.cards[st.x.id].due = Date.now() + 10 * 60e3;
-        speak(p[1]); setTimeout(next, 1300);
+        answerThen(view.querySelector('.qcard'), ok, p[1], next);
       });
     }
   }

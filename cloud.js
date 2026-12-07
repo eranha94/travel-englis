@@ -15,7 +15,11 @@ try {
   const auth = A.getAuth(app);
   auth.languageCode = 'he';
   const db = F.getFirestore(app);
-  const ref = () => F.doc(db, 'users', auth.currentUser.uid);
+  const ref = uid => F.doc(db, 'users', uid);
+  const current = uid => {
+    if (!auth.currentUser || auth.currentUser.uid !== uid) throw new Error('account changed');
+    return auth.currentUser;
+  };
 
   window.Cloud = {
     available: true, ready: false, user: null,
@@ -28,8 +32,26 @@ try {
     },
     reset: email => A.sendPasswordResetEmail(auth, email),
     signOut: () => A.signOut(auth),
-    async load() { const s = await F.getDoc(ref()); return s.exists() ? s.data().progress || null : null; },
-    save: progress => F.setDoc(ref(), { progress, email: auth.currentUser.email, name: auth.currentUser.displayName || '', updatedAt: F.serverTimestamp() }, { merge: true }),
+    async load(uid) {
+      current(uid);
+      const s = await F.getDocFromServer(ref(uid));
+      current(uid);
+      return s.exists() ? s.data().progress || null : null;
+    },
+    async sync(uid, base, progress) {
+      return F.runTransaction(db, async tx => {
+        const user = current(uid), doc = ref(uid), snap = await tx.get(doc);
+        current(uid);
+        const remote = snap.exists() ? snap.data().progress || {} : {};
+        const merged = window.ProgressSync.merge(base, progress, remote);
+        if (!snap.exists() || !window.ProgressSync.equal(remote, merged)) {
+          // Replace this top-level field: merge:true would retain deleted card IDs.
+          tx.set(doc, { progress: merged, email: user.email, name: user.displayName || '', updatedAt: F.serverTimestamp() },
+            { mergeFields: ['progress', 'email', 'name', 'updatedAt'] });
+        }
+        return merged;
+      }, { maxAttempts: 3 });
+    },
     token: () => auth.currentUser.getIdToken()
   };
   A.onAuthStateChanged(auth, u => { Cloud.user = u; Cloud.ready = true; dispatchEvent(new Event('cloud-auth')); });

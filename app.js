@@ -43,20 +43,77 @@ const ic = (n, st = '') => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true
 const KEY = 'travel-english-v1';
 const fresh = p => Object.assign({ level: 0, cards: {}, days: [], xp: 0, today: { d: '', n: 0 }, hideEn: false,
   goalMin: 10, trip: null, free: false, dlg: {}, stamps: {}, vdone: {}, lessons: 0, lastLesson: '', badges: {}, bestStreak: 0, aiChats: 0, goalDays: 0, remindAt: '20:00' }, p || {});
-let S;
-try { S = JSON.parse(localStorage.getItem(KEY)) } catch (e) { S = null }
-S = fresh(S);
-// באתר עצמו (לא בתצוגה בתוך Claude) נדרשת התחברות
+const readLocal = key => { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } };
+const writeLocal = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch (e) { return false; } };
+const removeLocal = key => { try { localStorage.removeItem(key); } catch (e) {} };
+const owner = () => readLocal(KEY + '-owner');
+const guest = () => fresh(owner() ? readLocal(KEY + ':guest') : readLocal(KEY));
+let S = guest();
 const HOSTED = !window.claude && location.protocol.startsWith('http') && !/^(localhost|127\.)/.test(location.hostname);
 const authMode = () => !!(window.Cloud && Cloud.available);
-let cloudT, cloudUid = null;
+let cloudT, cloudUid = null, syncState = null, authGeneration = 0;
+const progressKey = uid => KEY + ':user:' + uid;
+let syncStatus = 'local';
+function showSync(status = syncStatus) {
+  syncStatus = status;
+  const el = $('#sync-status');
+  if (!el) return;
+  if (status === 'local' && !navigator.onLine) status = 'offline';
+  const labels = {
+    local: 'נשמר במכשיר', saving: 'מסנכרן…', synced: 'מסונכרן', offline: 'אופליין · נשמר במכשיר',
+    error: 'נשמר במכשיר · ינסה שוב', storage: 'לא ניתן לשמור במכשיר'
+  };
+  if (el.textContent !== labels[status]) el.textContent = labels[status] || '';
+  el.dataset.state = status;
+  el.hidden = !HOSTED || (authMode() && !Cloud.user);
+}
+function persist(state, progress = S) {
+  const saved = writeLocal(progressKey(state.uid), { base: state.base, progress });
+  if (!saved) showSync('storage');
+  return saved;
+}
+function scheduleSync(delay = 1200) {
+  clearTimeout(cloudT);
+  if (!syncState || !authMode() || Cloud.user?.uid !== syncState.uid || !navigator.onLine) return;
+  cloudT = setTimeout(() => { flushSync(); }, delay);
+}
+async function flushSync() {
+  const state = syncState;
+  if (!state || state.busy || !authMode() || Cloud.user?.uid !== state.uid || !navigator.onLine) return;
+  state.busy = true;
+  const sent = ProgressSync.copy(S);
+  showSync('saving');
+  try {
+    const merged = fresh(await Cloud.sync(state.uid, state.base, sent));
+    if (syncState !== state || Cloud.user?.uid !== state.uid) return;
+    S = fresh(ProgressSync.merge(sent, S, merged));
+    state.base = ProgressSync.copy(merged);
+    const saved = persist(state);
+    showSync(saved ? 'synced' : 'storage');
+    if (!ProgressSync.equal(state.base, S)) scheduleSync();
+  } catch (e) {
+    if (syncState === state) {
+      if (persist(state)) showSync(navigator.onLine ? 'error' : 'offline');
+      scheduleSync(15000);
+    }
+  } finally {
+    state.busy = false;
+  }
+}
 const save = () => {
-  try { localStorage.setItem(KEY, JSON.stringify(S)) } catch (e) {}
-  if (authMode() && Cloud.user && cloudUid === Cloud.user.uid) {
-    clearTimeout(cloudT);
-    cloudT = setTimeout(() => Cloud.save(S).catch(e => console.warn('cloud save', e)), 1200);
+  if (syncState && cloudUid === syncState.uid && authMode() && Cloud.user?.uid === syncState.uid) {
+    if (persist(syncState)) showSync(navigator.onLine ? 'saving' : 'offline');
+    scheduleSync();
+  } else {
+    const key = owner() ? KEY + ':guest' : KEY;
+    showSync(writeLocal(key, S) ? (navigator.onLine ? 'local' : 'offline') : 'storage');
   }
 };
+addEventListener('online', () => { showSync(syncState ? 'saving' : 'local'); scheduleSync(0); });
+addEventListener('offline', () => showSync('offline'));
+addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && syncState) scheduleSync(0);
+});
 /* ---------- לשון פנייה לפי מגדר ---------- */
 const heb = t => (S.gender === 'f' && window.FEM && window.FEM[t]) || t;
 const G = (m, f) => S.gender === 'f' ? f : m;
@@ -198,6 +255,7 @@ function grade(id, g) {
     if (g === 3) { c.iv = c.reps === 0 ? 3 : Math.round(Math.max(1, c.iv) * c.ease * 1.3); c.ease += .15; }
     c.reps++; c.due = Date.now() + c.iv * DAY;
   }
+  c.reviewedAt = Date.now();
   activity(); save();
 }
 
@@ -280,7 +338,7 @@ function sayBox(el, onResult, placeholder = 'אמרו או הקלידו באנג
   el.innerHTML = `<div class="say">${canListen() ? `<button class="ib" data-mic aria-label="דברו">${ic('mic')}</button>` : ''}<input type="text" lang="en" autocomplete="off" placeholder="${esc(placeholder)}" aria-label="תשובה באנגלית"><button class="ib" data-go aria-label="בדיקה">${ic('send')}</button></div>`;
   const inp = el.querySelector('input'), mic = el.querySelector('[data-mic]');
   let sess = null;
-  const done = t => { t = (t || '').trim(); if (t) onResult(t); };
+  const done = t => { t = (t || '').trim(); if (t && el.isConnected) onResult(t); };
   if (mic) mic.onclick = () => {
     if (sess) { sess.stop(); return; }
     mic.classList.add('live'); inp.value = '';
@@ -315,17 +373,32 @@ function resultHtml(target, said) {
   return { pct: r.pct, html: `<div class="res"><span class="pct">${r.pct}%</span> · ${msg}<div class="en" style="margin-top:6px;text-align:left">${r.html}</div><div class="muted small" style="margin-top:4px">שמענו: <span class="en">${esc(said)}</span></div></div>` };
 }
 
-const aiAvailable = () => !!(cap.sample || (CFG.aiEndpoint && location.protocol.startsWith('http') && !window.claude));
+const aiAvailable = () => !!(cap.sample || (navigator.onLine && authMode() && Cloud.user && CFG.aiEndpoint && !window.claude));
 async function askAI(prompt) {
   if (S.gender) prompt += `\n\nThe learner is ${S.gender === 'f' ? 'a woman' : 'a man'}: whenever you write Hebrew to or about the learner, use ${S.gender === 'f' ? 'feminine' : 'masculine'} singular forms.`;
   if (cap.sample) { const r = await cap.sample(prompt, { cache: false, modelTier: 'quick' }); return r.text; }
   const headers = { 'Content-Type': 'application/json' };
   if (authMode() && Cloud.user) headers.Authorization = 'Bearer ' + await Cloud.token();
-  const res = await fetch(CFG.aiEndpoint, { method: 'POST', headers, body: JSON.stringify({ prompt }) });
-  if (res.status === 429) throw { code: 'rate_limited' };
+  if (!navigator.onLine) throw new Error('offline');
+  const res = await fetch(CFG.aiEndpoint, { method: 'POST', headers, body: JSON.stringify({ prompt }), ...(typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(40000) } : {}) });
+  if (res.status === 429) {
+    const j = await res.json().catch(() => ({}));
+    throw { code: 'rate_limited', limit: j.limit };
+  }
   if (!res.ok) throw new Error('ai ' + res.status);
   return (await res.json()).text;
 }
+const recentTranscript = log => {
+  const lines = [];
+  let remaining = 4800;
+  for (let i = log.length - 1; i >= 0 && remaining > 0; i--) {
+    const line = (log[i].who === 'ai' ? 'CHARACTER: ' : 'LEARNER: ') + String(log[i].text).slice(0, 1200);
+    if (line.length > remaining && lines.length) break;
+    lines.unshift(line.slice(0, remaining));
+    remaining -= line.length + 1;
+  }
+  return lines.join('\n');
+};
 const parseJSON = t => { const m = String(t).match(/\{[\s\S]*\}/); return m ? JSON.parse(m[0]) : null; };
 
 let flashT;
@@ -336,16 +409,17 @@ let cur = {};
 function route() {
   stopSpeak(); if (cur.cleanup) try { cur.cleanup() } catch (e) {} cur = {};
   const hh = location.hash.slice(1) || 'home';
-  document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === hh || (a.dataset.nav === 'map' && (hh.startsWith('s-') || hh.startsWith('go-')))));
-  drawWho();
+  document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === hh || (a.dataset.nav === 'map' && (hh.startsWith('s-') || hh.startsWith('go-') || hh.startsWith('mission-')))));
+  drawWho(); showSync();
+  document.body.classList.remove('in-flow');
   if (HOSTED && !(window.Cloud && Cloud.ready)) { view.innerHTML = '<p class="muted">טוען…</p>'; return; }
   if (authMode() && !Cloud.user) return renderAuth();
   if (authMode() && cloudUid !== Cloud.user.uid) { view.innerHTML = '<p class="muted">טוען את ההתקדמות שלך…</p>'; return; }
   const h = location.hash.slice(1) || 'home';
-  if (h === 'account') return renderAccount();
-  document.body.classList.remove('in-flow');
+  if (h === 'account' && authMode() && Cloud.user) return renderAccount();
   if (h === 'lesson') return renderLesson();
   if (h === 'map') return renderMap();
+  if (h === 'mission-airport' && window.AirportMission) return renderMission();
   if (h.startsWith('vocab-')) return renderVocab(+h.slice(6));
   if (h.startsWith('go-')) { const g = SC.find(x => x.id === h.slice(3)); if (g) return renderGo(g); }
   if (h === 'badges') return renderBadges();
@@ -366,24 +440,46 @@ function drawWho() {
   else w.hidden = true;
 }
 addEventListener('cloud-auth', async () => {
+  const generation = ++authGeneration;
+  clearTimeout(cloudT);
   if (authMode() && Cloud.user) {
     const uid = Cloud.user.uid;
-    if (cloudUid === uid) return route();
+    if (cloudUid === uid && syncState) { scheduleSync(0); return; }
+    cloudUid = null; syncState = null;
     route();
-    let remote = null;
-    try { remote = await Cloud.load(); } catch (e) { console.warn('cloud load', e); }
-    if (!Cloud.user || Cloud.user.uid !== uid) return;
-    let mine = null; try { mine = JSON.parse(localStorage.getItem(KEY + '-owner')); } catch (e) {}
-    // משתמש קיים: ההתקדמות מהענן. משתמש חדש: ממשיכים מההתקדמות שכבר יש בדפדפן הזה (אם היא לא של משתמש אחר)
-    if (remote) S = fresh(remote);
-    else if (mine && mine !== uid) S = fresh();
+    const record = readLocal(progressKey(uid));
+    const legacy = owner() === uid ? readLocal(KEY) : (!owner() ? readLocal(KEY) : null);
+    let remote = null, loaded = false;
+    let timeout;
+    try {
+      if (!navigator.onLine) throw new Error('offline');
+      remote = await Promise.race([
+        Cloud.load(uid), new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('load timeout')), 3500); })
+      ]);
+      loaded = true;
+    } catch (e) { console.warn('cloud load', e); }
+    finally { clearTimeout(timeout); }
+    if (generation !== authGeneration || !Cloud.user || Cloud.user.uid !== uid) return;
+    const base = fresh(record?.base);
+    const local = fresh(record?.progress || legacy);
+    const remoteState = fresh(remote);
+    S = record || legacy
+      ? (loaded && remote ? fresh(ProgressSync.merge(base, local, remoteState)) : local)
+      : remoteState;
+    // A legacy snapshot has no acknowledged baseline: never demote a learner
+    // when both old local data and established cloud progress exist.
+    if (!record && legacy && remote) S.level = Math.max(local.level || 0, remoteState.level || 0);
     if (pendingGender && !S.gender) { S.gender = pendingGender; S.avatar = pendingGender; }
+    syncState = { uid, base: ProgressSync.copy(loaded ? remoteState : base), busy: false };
     cloudUid = uid;
-    try { localStorage.setItem(KEY + '-owner', JSON.stringify(uid)); } catch (e) {}
-    save();
-    if (!remote) Cloud.save(S).catch(() => {});
+    if (persist(syncState)) {
+      if (writeLocal(KEY + '-owner', uid)) removeLocal(KEY);
+      showSync(loaded && ProgressSync.equal(syncState.base, S) ? 'synced' : navigator.onLine ? 'saving' : 'offline');
+    }
+    if (!loaded || !ProgressSync.equal(syncState.base, S)) scheduleSync(0);
   } else {
-    cloudUid = null;
+    cloudUid = null; syncState = null; S = guest();
+    showSync(navigator.onLine ? 'local' : 'offline');
   }
   route();
 });
@@ -446,12 +542,16 @@ function renderAccount() {
       <p class="muted small">ההתקדמות נשמרת אוטומטית בחשבון ומסתנכרנת בין מכשירים.</p>
       <button class="btn" id="out">התנתקות</button></div>`;
   $('#out').onclick = async () => {
+    const button = $('#out'); button.disabled = true;
     clearTimeout(cloudT);
-    try { await Cloud.save(S); } catch (e) {}
-    S = fresh(); try { localStorage.removeItem(KEY); localStorage.removeItem(KEY + '-owner'); } catch (e) {}
-    cloudUid = null;
-    await Cloud.signOut();
-    location.hash = '#home';
+    try {
+      if (syncState) {
+        if (!persist(syncState)) { flash('לא ניתן לשמור התקדמות במכשיר. נסו שוב לפני ההתנתקות.'); button.disabled = false; return; }
+        if (navigator.onLine) await Promise.race([flushSync(), new Promise(r => setTimeout(r, 1500))]);
+      }
+      await Cloud.signOut();
+      location.hash = '#home';
+    } catch (e) { button.disabled = false; flash('לא ניתן להתנתק כרגע. נסו שוב.'); }
   };
 }
 
@@ -460,14 +560,14 @@ function renderHome() {
   const today = dstr(new Date());
   // 1. איך לפנות
   if (!S.gender) {
-    view.innerHTML = `<div class="solo"><span class="stampc">${ic('plane')}</span><h1>איך לפנות אליך?</h1><p>ככה נתאים את כל הניסוחים.</p>
+    view.innerHTML = `<div class="solo journal-entry"><span class="entry-label" lang="en" dir="ltr">TRAVEL ENGLISH · DEPARTURE</span><span class="stampc">${ic('plane')}</span><h1>איך לפנות אליך?</h1><p>ככה נתאים את כל הניסוחים.</p>
       <div class="solo-actions"><button class="btn pri big" data-sg="m">מטייל (לשון זכר)</button><button class="btn pri big" data-sg="f">מטיילת (לשון נקבה)</button></div></div>`;
     view.querySelectorAll('[data-sg]').forEach(b => b.onclick = () => { setGender(b.dataset.sg); renderHome(); });
     return;
   }
   // 2. ברוכים הבאים: כולם מתחילים במסע 1
   if (!S.level) {
-    view.innerHTML = `<div class="solo"><span class="stampc">${ic('suitcase')}</span><h1>${G('ברוך הבא', 'ברוכה הבאה')}${name ? ', ' + esc(name) : ''}!</h1><p>${G('מתחילים מהבסיס. מי שכבר יודע, יתקדם מהר.', 'מתחילות מהבסיס. מי שכבר יודעת, תתקדם מהר.')}</p>
+    view.innerHTML = `<div class="solo journal-entry"><span class="entry-label" lang="en" dir="ltr">TRAVEL ENGLISH · DEPARTURE</span><span class="stampc">${ic('suitcase')}</span><h1>${G('ברוך הבא', 'ברוכה הבאה')}${name ? ', ' + esc(name) : ''}!</h1><p>${G('מתחילים מהבסיס. מי שכבר יודע, יתקדם מהר.', 'מתחילות מהבסיס. מי שכבר יודעת, תתקדם מהר.')}</p>
       <div class="solo-actions"><button class="btn pri big" id="start">יוצאים למסע</button></div></div>`;
     $('#start').onclick = () => { S.level = 1; checkBadges(); save(); location.hash = '#go-' + STATIONS[0].id; };
     return;
@@ -490,7 +590,13 @@ function renderHome() {
   }
   // 4. הצעד הבא בלבד
   const due = dueCards().length, ns = nextStation();
-  const meta = `<p class="solo-meta">מסע ${JN()} · ${LEVELS[JN()]} · יעד היום ${Math.min(todayN(), goalN())}/${goalN()} · ${streak() === 1 ? 'יום אחד ברצף' : streak() + ' ימים ברצף'}</p>`;
+  const done = Math.min(todayN(), goalN());
+  const meta = `<section class="daily-panel" aria-label="התקדמות יומית">
+    <div class="daily-heading"><span>יעד היום · ${S.goalMin} דקות</span><b>${done}/${goalN()}</b></div>
+    <progress value="${done}" max="${goalN()}" aria-label="התקדמות ביעד היומי"></progress>
+    <div class="daily-heading muted small"><span>${streak()} ימים ברצף</span><span>${due} ביטויים לחזרה</span></div>
+    <div class="quick-links"><a href="#lesson">${ic('book')} שיעור יומי</a><a href="#trip">${ic('plane')} הטיסה שלי</a><a href="#sos">${ic('cross')} שלף חירום</a></div>
+    </section>${missionLink()}`;
   if (due >= 5 && S.lastReview !== today) {
     view.innerHTML = `<div class="solo"><span class="stampc" style="--ink:var(--blue)">${ic('book')}</span><h1>חזרה קצרה</h1><p>${due} ביטויים מחכים לרענון.</p>
       <div class="solo-actions"><a class="btn pri big" href="#review">להתחיל</a>${ns ? `<a class="linkb" href="#go-${ns.id}">לדלג להמשך המסע</a>` : ''}</div>${meta}</div>`;
@@ -501,20 +607,124 @@ function renderHome() {
     return;
   }
   const st = stState(ns), comicNs = !!(window.ILLU && ILLU.has(ns.id));
-  view.innerHTML = `<div class="solo">
-    ${comicNs ? `<figure class="scene" id="scene">${ILLU.scene(ns.id, S.avatar || S.gender || 'm', {})}</figure>` : `<span class="stampc">${ic(ns.icon)}</span>`}
-    <span class="solo-kicker">מסע ${JN()} · תחנה ${STATIONS.indexOf(ns) + 1}/${STATIONS.length}</span><h1>${esc(ns.he)}</h1><p>${esc(STORY[ns.id] || '')}</p>
-    <div class="solo-actions"><a class="btn pri big" href="#go-${ns.id}">${st.learned || st.dlg ? 'להמשיך' : 'יוצאים לדרך'}</a></div>${meta}</div>`;
+  const pos = STATIONS.indexOf(ns) + 1, total = STATIONS.length, stamps = STATIONS.filter(sc => stamped(sc)).length;
+  const code = 'J' + JN() + '–' + String(pos).padStart(2, '0');
+  view.innerHTML = `<div class="journal-home">
+    <header class="journal-heading"><div><div class="journal-eyebrow"><span lang="en" dir="ltr">TRAVEL ENGLISH / FIELD NOTES</span></div><h1>המסע שלך</h1><p>אנגלית שלומדים בדרך, תחנה אחר תחנה.</p></div><div class="journal-edition"><span>מסע</span><b>${String(JN()).padStart(2,'0')}</b><small>${LEVELS[JN()]}</small></div></header>
+    <div class="journal-spread">
+      <article class="journey-ticket" aria-label="התחנה הבאה">
+        <div class="ticket-top"><span>התחנה הבאה · ${esc(chapterOf(ns.id))}</span><b dir="ltr">${code}</b></div>
+        <div class="ticket-art">${comicNs ? `<figure class="scene">${ILLU.scene(ns.id, S.avatar || S.gender || 'm', {})}</figure>` : `<div class="ticket-compass"><svg viewBox="0 0 360 170" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="180" cy="85" r="68"/><circle cx="180" cy="85" r="54" stroke-dasharray="2 6"/><path d="M180 7v18m0 120v18M102 85h18m120 0h18M126 31l12 12m84 84 12 12m0-108-12 12m-84 84-12 12"/><path d="M12 135Q88 158 110 104T180 85T250 61T348 35" stroke-dasharray="5 7" stroke-width="2"/><circle cx="12" cy="135" r="4"/><circle cx="348" cy="35" r="4"/></g></svg><span>${ic(ns.icon)}</span></div>`}<div class="ticket-postmark" aria-hidden="true"><span>TRAVEL</span><b>${String(pos).padStart(2,'0')}</b><span>ENGLISH</span></div></div>
+        <div class="ticket-copy"><span class="ticket-en" lang="en" dir="ltr">${esc(ns.en)}</span><h2>${esc(ns.he)}</h2><p>${esc(STORY[ns.id] || '')}</p><a class="btn ticket-action" href="#go-${ns.id}">${st.learned || st.dlg ? 'להמשיך במסע' : 'יוצאים לדרך'}<span aria-hidden="true">←</span></a></div>
+        <footer class="ticket-stub"><div><span>תחנה</span><b dir="ltr">${String(pos).padStart(2,'0')} / ${total}</b></div><div><span>ביטויים</span><b dir="ltr">${st.learned} / ${st.total}</b></div><div class="ticket-barcode" aria-hidden="true"></div></footer>
+      </article>
+      <aside class="journal-rail">
+        <section class="journal-ledger" aria-label="התקדמות במסע"><div class="ledger-head"><span>יומן המסע</span><span dir="ltr">LOG / ${JN()}</span></div><div class="ledger-big"><b>${stamps}<small>/${total}</small></b><span>חותמות<br>בדרכון</span></div><div class="ledger-route" aria-hidden="true">${STATIONS.map(sc => `<i class="${stamped(sc) ? 'filled' : sc === ns ? 'here' : ''}"></i>`).join('')}</div><a class="ledger-link" href="#map">למסלול המלא <span aria-hidden="true">←</span></a></section>
+        ${meta}
+      </aside>
+    </div>
+  </div>`;
 }
 function renderMap() {
   const L = JN();
-  view.innerHTML = `<h1 class="pg-t">מסע ${L} · ${LEVELS[L]}</h1><p class="muted" style="margin:2px 0 14px">כל תחנה פותחת את הבאה. בסוף המסע מחכה אוצר מילים חדש.</p>
+  view.innerHTML = `<div class="journal-map"><header class="journal-heading"><div><div class="journal-eyebrow" lang="en" dir="ltr">TRAVEL ENGLISH / ITINERARY</div><h1>מסע ${L} · ${LEVELS[L]}</h1><p>כל תחנה פותחת את הבאה. בסוף המסע מחכה אוצר מילים חדש.</p></div><div class="journal-edition"><span>חותמות</span><b>${STATIONS.filter(sc => stamped(sc)).length}</b><small>מתוך ${STATIONS.length}</small></div></header>
     <div class="row" style="margin-bottom:12px">${[1, 2, 3].map(n => `<span class="pill ${n < L || (n === L && journeyDone(n) && vocabDone(n)) ? 'ok' : ''}" style="${n === L ? 'border-color:var(--tag);color:var(--tag)' : ''}">${n < L ? ic('check') : ''}מסע ${n}</span>`).join('')}</div>
-    ${tripCard()}<div style="height:10px"></div>${journeyMap()}
+    ${tripCard()}<div style="height:10px"></div>${missionLink()}<div style="height:10px"></div>${journeyMap()}
     <a class="dest sosl" href="#s-emergency"><span class="ico">${ic('cross')}</span><span style="flex:1"><b>בעיות ומצבי חירום</b><span class="muted small">פתוח תמיד</span></span></a>
-    <p class="foot muted small"><a href="#sos">שלף חירום</a> · <a href="#method">איך השיטה עובדת</a></p>`;
+    <p class="foot muted small"><a href="#sos">שלף חירום</a> · <a href="#method">איך השיטה עובדת</a></p></div>`;
   view.querySelectorAll('.jn').forEach(a => { if (!a.classList.contains('lock')) a.href = '#go-' + a.dataset.id; });
   view.querySelectorAll('.jn.lock').forEach(a => a.onclick = e => { e.preventDefault(); const k = STATIONS.findIndex(x => x.id === a.dataset.id); flash('נפתח אחרי "' + STATIONS[k - 1].he + '"'); });
+}
+
+/* ---------- משימת שטח: שדה התעופה ---------- */
+const missionKey = suffix => KEY + ':airport-mission-v1:' + (cloudUid || 'guest') + ':' + suffix;
+function missionRecord() {
+  const r = readLocal(missionKey('result'));
+  return r && r.total === 8 && Number.isInteger(r.independent) && r.independent >= 0 && r.independent <= 8 ? r : null;
+}
+function missionLink() {
+  const last = missionRecord();
+  return `<a class="mission-invite" href="#mission-airport"><span class="mission-invite-icon">${ic('plane')}</span><span><small lang="en" dir="ltr">FIELD MISSION / 01</small><b>משימת שטח: שדה התעופה</b><span>${last ? 'הניסיון האחרון: '+last.independent+' מתוך 8 עצמאית' : '4 עמדות · 8 מצבים · מדברים באנגלית'}</span></span><span aria-hidden="true" class="mission-arrow">←</span></a>`;
+}
+function renderMission() {
+  const M = window.AirportMission;
+  const roles = ['צוות הצ׳ק־אין','צוות הביטחון','פקיד ביקורת הדרכונים','צוות העלייה למטוס'];
+  const prior = readLocal(missionKey('session'));
+  let state = prior && M.FLIGHTS.some(f=>f.flight===prior.flight?.flight && f.gate===prior.flight?.gate) && Number.isInteger(prior.index) && prior.index>=0 && prior.index<8 && Array.isArray(prior.results) && prior.context ? prior : null;
+  let lastText = '', meaningOpen = false, hintOpen = false, started = false;
+  const saveSession = () => { if (state && !M.finished(state)) writeLocal(missionKey('session'),state); };
+  const start = () => {
+    const previousFlight = state?.flight?.flight || missionRecord()?.flight;
+    const candidates = M.FLIGHTS.map((f,i)=>({f,i})).filter(x=>x.f.flight!==previousFlight);
+    const seed = candidates[Math.floor(Math.random()*candidates.length)].i;
+    state = M.start(seed); lastText = ''; meaningOpen = hintOpen = false; started = true; saveSession(); draw(true,true);
+  };
+  const steps = (index, end=false) => `<ol class="mission-checkpoints" aria-label="עמדות בשדה">${M.STAGES.map((stage,i)=>{
+    const done=end||i<index, active=!end&&i===index;
+    return `<li class="${done?'passed':active?'current':''}" ${active?'aria-current="step"':''}><span class="m-checkpoint-icon">${done?ic('check'):ic(stage.icon)}</span><span class="m-checkpoint-name">${esc(stage.name)}</span><small dir="ltr">${String(i+1).padStart(2,'0')}</small></li>`;
+  }).join('')}</ol>`;
+  const boardingPass = (s, final=false) => {
+    const seat = s.context.seat === 'aisle' ? s.flight.seat.slice(0,-1)+(s.flight.seat.endsWith('F')?'D':'C') : s.context.seat ? s.flight.seat : '—';
+    return `<div class="mission-pass" aria-label="כרטיס עלייה למטוס לתרגול"><div class="m-pass-head"><span lang="en" dir="ltr">TRAVEL ENGLISH</span><span lang="en" dir="ltr">TRAINING PASS</span></div><div class="m-pass-route"><span>TERMINAL</span>${ic('plane')}<span>TAKE OFF</span></div><div class="m-pass-fields"><div><span>FLIGHT</span><b>${esc(s.flight.flight)}</b></div><div><span>SEAT</span><b>${esc(seat)}</b></div><div><span>GATE</span><b class="${s.index>=6?'gate-changed':''}">${esc(s.index>=6?s.flight.gate:'B12')}</b></div></div><div class="m-pass-stub"><i aria-hidden="true"></i><span>${final?'MISSION COMPLETE':'SIMULATION ONLY'}</span></div></div>`;
+  };
+  const speakAt = (root, text, slow=false, finalMood='neutral') => {
+    if (!root?.isConnected) return;
+    const svg = root.querySelector('svg[data-scene]');
+    const id = svg?.dataset.scene;
+    const spoken = Symbol(); root._spoken=spoken;
+    if(svg) ILLU.setMood(svg,id,'them','talk');
+    Promise.resolve(speak(text,slow)).catch(()=>{}).finally(()=>{
+      if(root.isConnected&&root._spoken===spoken&&svg) ILLU.setMood(svg,id,'them',finalMood);
+    });
+  };
+  function intro() {
+    const last = missionRecord();
+    view.innerHTML = `<div class="mission-page"><a class="back" href="#map">${ic('back')} למסע</a><header class="mission-title"><span class="mission-eyebrow">FIELD MISSION 01 · AIRPORT</span><h1>מוכנים להמריא?</h1><p>כאן לא בוחרים תשובה מרשימה. מדברים באנגלית, מתמודדים עם שאלות אמיתיות ומתקדמים משלב לשלב.</p></header>
+      <div class="mission-intro-grid"><article class="mission-intro-art"><div class="mission-film-label"><span>THE TERMINAL</span><span>01 / 04</span></div><figure class="scene">${ILLU.scene('airport',S.avatar||S.gender||'m',{})}</figure><div class="mission-intro-caption"><span>הטיסה שלכם מחכה</span><small>CHECK-IN → BOARDING</small></div></article><div class="mission-info"><h2>כרטיס למשימה</h2><div class="mission-info-facts"><div><b>04</b><span>עמדות</span></div><div><b>08</b><span>שאלות</span></div><div><b>5–8</b><span>דקות משוערות</span></div></div><p>אפשר להקליד או להשתמש במיקרופון אם הדפדפן תומך. נסו לענות בלי רמזים — אפשר לתרגל שוב, בלי הגבלה.</p><button class="btn mission-primary" id="m-start">${prior&&state?'המשך משימה':'מתחילים במשימה'} <span aria-hidden="true">←</span></button>${state?'<button class="linkb" id="m-reset">משימה חדשה במקום הקודמת</button>':''}${last?`<p class="mission-last">ניסיון אחרון: ${last.independent}/8 תשובות עצמאיות</p>`:''}</div></div>
+      <section class="mission-route-card"><h2>מסלול המשימה</h2>${steps(-1)}<p>הדיאלוג מגיב לבחירות שלכם. השער וכרטיס הטיסה הם חלק מתרגול דמיוני בלבד.</p></section><p class="mission-footnote">בדיקת התשובות מזהה ניסוחים וכוונות נפוצים, ולא בודקת הגייה או נותנת ציון רשמי באנגלית.</p></div>`;
+    $('#m-start').onclick=()=>{if(state){started=true;draw(true,true);}else start();};
+    const reset=$('#m-reset');if(reset)reset.onclick=start;
+  }
+  function draw(animateStage=false,autoplay=false) {
+    if(!started||!state) return intro();
+    if(M.finished(state))return finish();
+    document.body.classList.add('in-flow');
+    const q=M.current(state), stage=M.STAGES[q.stage], f=state.feedback, done=M.resolved(state);
+    const av=S.avatar||S.gender||'m';
+    view.innerHTML=`<div class="mission-page mission-running"><div class="mission-run-top"><a class="mission-exit" href="#home" aria-label="יציאה מהמשימה">✕</a><div class="mission-run-progress"><span>משימה 01 · שדה התעופה</span><progress value="${state.index+(done?1:0)}" max="8" aria-label="התקדמות במשימה"></progress></div><b dir="ltr">${state.index+1}/8</b></div>
+      ${steps(q.stage)}
+      <div class="mission-deck"><section class="mission-screen"><div class="mission-film-label"><span lang="en" dir="ltr">${stage.en}</span><span dir="ltr">0${q.stage+1} / 04</span></div><figure class="scene" id="mission-scene">${ILLU.scene(stage.scene,av,{them:done&&f.kind==='accepted'?'happy':f?.kind==='retry'?'confused':'neutral'})}</figure><div class="mission-scene-text"><b>${esc(stage.name)}</b><span>${esc(stage.desc)}</span></div>${boardingPass(state)}</section>
+        <section class="mission-dialog" aria-label="שיחה עם הדמות"><div class="mission-actor"><span class="mission-live-dot"></span><span>${esc(roles[q.stage])}</span><small>ENGLISH</small></div><div class="mission-question" lang="en" dir="ltr">${esc(q.ask)}</div><div class="mission-audio"><button class="ib" id="m-play" aria-label="השמעת השאלה">${ic('speaker')}</button><button class="ib" id="m-slow" aria-label="השמעה איטית">${ic('slow')}</button><button class="linkb" id="m-meaning">${meaningOpen?'הסתרת תרגום':'מה שאלו?'}</button></div>
+        ${meaningOpen?`<div class="mission-meaning">${esc(q.meaning)}</div>`:''}
+        ${f?`<div class="mission-feedback ${f.kind}" role="status"><b>${f.kind==='accepted'?'התקבל!':f.kind==='retry'?'הפקיד צריך הבהרה':'משפט לדוגמה'}</b><p>${esc(f.note)}</p>${lastText?`<div class="mission-your-answer"><small>התשובה שלך</small><span lang="en" dir="auto">${esc(lastText)}</span></div>`:''}${f.reply?`<div class="mission-response" lang="en" dir="ltr">${esc(f.reply)}</div>`:''}</div>`:''}
+        ${!done?`<div class="mission-answer"><label>התור שלכם · ענו באנגלית</label><div id="m-say"></div><div class="mission-help"><button class="linkb" id="m-hint">${hintOpen?'הסתרת רמז':'רמז קטן'}</button><button class="linkb" id="m-reveal">משפט לדוגמה</button></div>${hintOpen?`<div class="mission-hint">${esc(q.hint)}</div>`:''}<p class="mission-footnote">אפשר לענות ביותר מניסוח אחד.</p></div>`:`<button class="btn mission-primary" id="m-next">${state.index===7?'לסיכום המשימה':state.index%2===1?'לעמדה הבאה':'המשך השיחה'} <span aria-hidden="true">←</span></button>`}</section></div></div>`;
+    const panel=$('#mission-scene'), svg=panel.querySelector('svg');
+    const gateSign=svg.querySelector('[data-mission-gate]');if(gateSign)gateSign.textContent=state.flight.gate;
+    if(animateStage||(done&&f.kind==='accepted')) ILLU.cue(svg);
+    $('#m-play').onclick=()=>speakAt(panel,q.ask);
+    $('#m-slow').onclick=()=>speakAt(panel,q.ask,true);
+    $('#m-meaning').onclick=()=>{meaningOpen=!meaningOpen; if(meaningOpen)state=M.hint(state);saveSession();draw();$('#m-meaning').focus();};
+    if(!done){
+      const input=sayBox($('#m-say'),said=>{
+        if(M.resolved(state))return;
+        stopSpeak();lastText=said.slice(0,500);state=M.answer(state,lastText);saveSession();draw();
+        if(M.resolved(state)){$('#m-next').focus();speakAt($('#mission-scene'),state.feedback.reply,false,'happy');}else $('#m-say input').focus();
+      },'הקלידו או דברו באנגלית…');
+      input.maxLength=500;
+      $('#m-hint').onclick=()=>{hintOpen=!hintOpen;state=M.hint(state);saveSession();draw();$('#m-hint').focus();};
+      $('#m-reveal').onclick=()=>{stopSpeak();state=M.reveal(state);lastText='';saveSession();draw();$('#m-next').focus();speakAt($('#mission-scene'),state.feedback.reply);};
+      if(autoplay)speakAt(panel,q.ask);
+    }else $('#m-next').onclick=()=>{stopSpeak();const previous=q.stage;state=M.next(state);lastText='';meaningOpen=hintOpen=false;saveSession();draw(!M.finished(state)&&M.current(state).stage!==previous,true);scrollTo(0,0);};
+  }
+  function finish() {
+    document.body.classList.add('in-flow');stopSpeak();
+    const result=M.summary(state);
+    const saved = writeLocal(missionKey('result'),{...result,flight:state.flight.flight,at:Date.now()});
+    removeLocal(missionKey('session'));
+    view.innerHTML=`<div class="mission-page mission-finish"><div class="mission-result-header"><span class="mission-eyebrow" lang="en" dir="ltr">MISSION COMPLETE / 01</span><div class="mission-result-seal" aria-hidden="true">${ic('plane')}<span>COMPLETED</span></div><h1>הגעתם למטוס!</h1><p>כל ניסיון בשיחה הוא צעד לאנגלית שימושית יותר.</p></div>${steps(4,true)}<div class="mission-result-grid"><section class="mission-result-score"><h2>איך התמודדתם?</h2><div class="mission-scorebig"><b>${result.independent}<small>/8</small></b><span>תשובות עצמאיות<br>בניסיון ראשון</span></div><div class="mission-result-meters"><span><i class="independent"></i>${result.independent} עצמאיות</span><span><i class="guided"></i>${result.guided} אחרי תיקון או רמז</span><span><i class="revealed"></i>${result.revealed} משפט לדוגמה</span></div><div class="mission-score-track" aria-hidden="true">${state.results.map(r=>`<i class="${r.outcome}"></i>`).join('')}</div></section><section class="mission-stage-report"><h2>איפה כדאי לחזק?</h2>${result.stages.map((r,i)=>`<div class="mission-report-row"><span>${ic(M.STAGES[i].icon)}<b>${esc(M.STAGES[i].name)}</b></span><span class="${r.independent===2?'strong':'practice'}">${r.independent===2?'מצוין · 2/2':r.independent+'/2 · מומלץ לתרגל'}</span><a href="#s-${M.STAGES[i].practice||M.STAGES[i].scene}">לתרגול ←</a></div>`).join('')}</section></div><div class="mission-result-actions"><button class="btn mission-primary" id="m-again">עוד ניסיון <span aria-hidden="true">↻</span></button><a class="btn" href="#badges">לדרכון שלי</a><a class="linkb" href="#home">חזרה למסע</a></div><p class="mission-footnote">${saved?'התוצאה האחרונה נשמרה במכשיר הזה בלבד.':'הדפדפן לא אפשר לשמור את התוצאה.'} מדד העצמאות משקף את המשימה הזו, לא רמת אנגלית כוללת או הגייה.</p></div>`;
+    $('#m-again').onclick=start;scrollTo(0,0);
+  }
+  intro();
 }
 
 /* ---------- נגן צעד-אחר-צעד ---------- */
@@ -523,8 +733,9 @@ function flow(steps, exit) {
   document.body.classList.add('in-flow');
   const draw = () => {
     stopSpeak();
-    view.innerHTML = `<div class="flow"><div class="fl-top"><a class="fl-x" href="${exit}" aria-label="יציאה">✕</a><div class="bar"><i style="width:${Math.round(k / steps.length * 100)}%"></i></div></div><div class="fl-body"></div></div>`;
-    steps[k](view.querySelector('.fl-body'), next);
+    view.innerHTML = `<div class="flow"><div class="fl-top"><a class="fl-x" href="${exit}" aria-label="יציאה">✕</a><div class="bar flow-progress" role="progressbar" aria-label="התקדמות בתחנה" aria-valuemin="0" aria-valuemax="${steps.length}" aria-valuenow="${k+1}"><i style="--from:${k / steps.length};--to:${(k+1) / steps.length}"></i></div><span class="flow-count" dir="ltr">${k+1}/${steps.length}</span></div><div class="fl-body"></div></div>`;
+    const body = view.querySelector('.fl-body'), step = k;
+    steps[k](body, () => { if (body.isConnected && k === step) next(); });
     scrollTo(0, 0);
   };
   const next = () => { k++; if (k < steps.length) draw(); };
@@ -544,19 +755,30 @@ function answerThen(el, ok, text, next) {
   speak(text).then(after, after);
   setTimeout(after, 12000);
 }
+// In-scene dialogue uses a comic speech strip rather than covering the artwork.
+function paintSceneBubble(fig, say) {
+  if (!fig) return;
+  fig.querySelectorAll('.sbub').forEach(b => b.remove());
+  if (!say) return;
+  const b = document.createElement('div');
+  b.className = 'sbub scene-strip ' + (say.think ? 'sb-think ' : 'sb-talk ') + say.who;
+  const actor = document.createElement('span');
+  actor.className = 'scene-actor';
+  actor.textContent = say.who === 'you' ? (say.think ? 'המחשבה שלך' : 'התור שלך') : 'הדמות';
+  const words = document.createElement('span');
+  words.className = 'scene-words'; words.textContent = say.text;
+  words.dir = say.think ? 'rtl' : 'ltr';
+  words.lang = say.think ? 'he' : 'en';
+  b.append(actor, words);
+  fig.appendChild(b);
+}
 const goScene = (sc, m, say) => {
   const fig = $('#scene'); if (!fig) return;
   const svg = fig.querySelector('svg');
+  if (svg?.dataset.scene !== sc.id) return;
   if (m) for (const w of ['you', 'them']) if (m[w]) ILLU.setMood(svg, sc.id, w, m[w]);
-  if (say === undefined) return;
-  fig.querySelectorAll('.sbub').forEach(b => b.remove());
-  if (!say) return;
-  const pos = ILLU.bubblePos(sc.id)[say.who] || [4, 4];
-  const b = document.createElement('div');
-  b.className = 'sbub ' + (say.think ? 'sb-think ' : 'sb-talk ') + say.who;
-  b.style.left = pos[0] + '%'; b.style.top = pos[1] + '%'; b.textContent = say.text;
-  if (!say.think) { b.lang = 'en'; b.dir = 'ltr'; }
-  fig.appendChild(b);
+  if (m?.them === 'happy' || m?.you === 'happy') ILLU.cue(svg);
+  if (say !== undefined) paintSceneBubble(fig, say);
 };
 /* מבחן קפיצה: מי שיודע את כל ביטויי התחנה מקבל חותמת מיד */
 function testOut(sc, items, DL) {
@@ -586,7 +808,7 @@ function testOut(sc, items, DL) {
       S.dlg = S.dlg || {}; S.dlg[skey(sc)] = 1; activity(3); checkBadges(); save();
       setTimeout(() => $('#flash').classList.remove('on'), 700);
       const nx = STATIONS[STATIONS.indexOf(sc) + 1];
-      el.innerHTML = `<div class="bigstamp"><span>${ic(sc.icon)}</span><b></b><small>${new Date().toLocaleDateString('he-IL')}</small></div><h1>קפיצה מוצלחת!</h1><p>${G('ידעת', 'ידעת')} הכול. החותמת שלך.</p>
+      el.innerHTML = `<div class="bigstamp stamp-fresh"><span>${ic(sc.icon)}</span><b></b><small>${new Date().toLocaleDateString('he-IL')}</small></div><h1>קפיצה מוצלחת!</h1><p>${G('ידעת', 'ידעת')} הכול. החותמת שלך.</p>
         <div class="solo-actions">${nx ? `<a class="btn pri big" href="#go-${nx.id}">לתחנה הבאה</a>` : `<a class="btn pri big" href="#home">לאוצר המילים של המסע</a>`}</div>`;
       el.querySelector('.bigstamp b').textContent = sc.he;
     } else {
@@ -656,6 +878,7 @@ function renderGo(sc) {
     el.innerHTML = `${pic()}<span class="solo-kicker">${esc(chapterOf(sc.id))}</span><h1>${esc(sc.he)}</h1><p>${esc(STORY[sc.id] || '')}</p>
       <div class="solo-actions"><button class="btn pri big" id="n">מתחילים</button>${!stamped(sc) ? `<button class="btn big" id="jump">${G('כבר יודע? מבחן קפיצה', 'כבר יודעת? מבחן קפיצה')}</button>` : ''}<a class="linkb" href="#s-${sc.id}">כל הביטויים של התחנה</a></div>`;
     $('#n').onclick = next;
+    if (comic) ILLU.cue(el.querySelector('.scene svg'));
     const j = $('#jump'); if (j) j.onclick = () => testOut(sc, items, DL);
   });
   // ביטוי בכל מסך
@@ -697,9 +920,11 @@ function renderGo(sc) {
         <div class="row" style="justify-content:center"><button class="ib" id="pl" aria-label="השמעה">${ic('speaker')}</button></div>
         <div class="solo-actions"><button class="btn pri big" id="n">המשך</button></div>`;
       $('#tr').onclick = () => { $('#he').hidden = false; $('#tr').hidden = true; };
-      $('#pl').onclick = () => speak(l[1]);
+      const readLine = () => { if (!el.isConnected) return; if (comic) goScene(sc, { them: 'talk' }); speak(l[1]).then(() => { if (comic && el.isConnected) goScene(sc, { them: 'neutral' }); }); };
+      if (comic) goScene(sc, { them: 'neutral' }, { who: 'them', text: l[1] });
+      const autoRead = setTimeout(readLine, 300);
+      $('#pl').onclick = () => { clearTimeout(autoRead); readLine(); };
       $('#n').onclick = next;
-      setTimeout(() => { if (comic) goScene(sc, { them: 'talk' }, { who: 'them', text: l[1] }); speak(l[1]).then(() => { if (comic) goScene(sc, { them: 'neutral' }); }); }, 300);
     } else {
       el.innerHTML = hard
         ? `${pic()}<div class="thought big" data-raw id="th">?</div><span class="muted small">מה הייתם עונים? אמרו את זה באנגלית.</span><button class="linkb" id="hint">רמז בעברית</button>`
@@ -708,10 +933,10 @@ function renderGo(sc) {
         <div id="sb"></div><div id="rs"></div>
         <div class="solo-actions"><button class="btn big" id="sh">הצג תשובה</button><button class="btn pri big" id="n" hidden>המשך</button></div>`;
       const hb = $('#hint'); if (hb) hb.onclick = () => { $('#th').textContent = heb(l[2]); hb.remove(); };
-      if (comic) setTimeout(() => goScene(sc, { you: 'think' }, { who: 'you', text: hard ? '…?' : heb(l[2]), think: true }), 300);
+      if (comic) goScene(sc, { you: 'think' }, { who: 'you', text: hard ? '…?' : heb(l[2]), think: true });
       const done = pct => {
         $('#sh').hidden = true; const nb = $('#n'); nb.hidden = false; nb.focus();
-        if (comic) { goScene(sc, { you: 'talk' }, { who: 'you', text: l[1] }); setTimeout(() => goScene(sc, { them: pct >= 70 ? 'happy' : pct == null ? 'neutral' : 'confused', you: pct >= 70 ? 'happy' : 'neutral' }), 900); }
+        if (comic) { goScene(sc, { you: 'talk' }, { who: 'you', text: l[1] }); setTimeout(() => el.isConnected && goScene(sc, { them: pct >= 70 ? 'happy' : pct == null ? 'neutral' : 'confused', you: pct >= 70 ? 'happy' : 'neutral' }), 900); }
       };
       sayBox($('#sb'), said => { const r = resultHtml(l[1], said); $('#rs').innerHTML = r.html; activity(); done(r.pct); }, 'אמרו את זה בקול…');
       $('#sh').onclick = () => { $('#rs').innerHTML = `<div class="fl-en en" lang="en">${esc(l[1])}</div>`; speak(l[1]); done(null); };
@@ -723,7 +948,7 @@ function renderGo(sc) {
     const was = stamped(sc); S.dlg = S.dlg || {}; S.dlg[skey(sc)] = 1; activity(2);
     checkBadges(); save(); setTimeout(() => $('#flash').classList.remove('on'), 700);
     const nx = STATIONS[STATIONS.indexOf(sc) + 1], got = stamped(sc);
-    el.innerHTML = got ? `<div class="bigstamp"><span>${ic(sc.icon)}</span><b></b><small>${new Date().toLocaleDateString('he-IL')}</small></div>
+    el.innerHTML = got ? `<div class="bigstamp ${was ? '' : 'stamp-fresh'}"><span>${ic(sc.icon)}</span><b></b><small>${new Date().toLocaleDateString('he-IL')}</small></div>
         <h1>${was ? 'עוד סיבוב הושלם!' : 'חותמת חדשה בדרכון!'}</h1><p>${nx ? 'התחנה הבאה: ' + esc(nx.he) + '.' : 'סיימתם את מסע ' + JN() + '!'}</p>
         <div class="solo-actions">${nx ? `<a class="btn pri big" href="#go-${nx.id}">לתחנה הבאה</a>` : `<a class="btn pri big" href="#home">לאוצר המילים של המסע</a>`}<a class="linkb" href="#s-${sc.id}">שיחה חופשית עם הדמות</a></div>`
       : `<span class="stampc">${ic('check')}</span><h1>כל הכבוד!</h1><p>נשארו עוד ביטויים בתחנה לפני החותמת.</p><div class="solo-actions"><a class="btn pri big" href="#go-${sc.id}">להמשיך</a></div>`;
@@ -744,12 +969,12 @@ function nextCard(sc) {
 }
 function journeyMap() {
   const ns = nextStation(); let n = 0;
-  return `<div class="jmap">${JR.map(c => `<div class="jch"><span class="jch-t">${esc(c.ch)}</span>${c.ids.map(id => {
+  return `<div class="jmap">${JR.map(c => `<div class="jch"><span class="jch-t"><span aria-hidden="true">${String(JR.indexOf(c)+1).padStart(2,'0')}</span>${esc(c.ch)}</span>${c.ids.map(id => {
     const sc = SC.find(x => x.id === id); if (!sc) return '';
     const k = n++, st = stState(sc), open = isOpen(sc);
     const cls = stamped(sc) ? 'done' : sc === ns ? 'cur' : open ? 'open' : 'lock';
     const sub = cls === 'done' ? 'חותמת בדרכון' : cls === 'cur' ? 'אתם כאן' : cls === 'lock' ? 'נפתח בהמשך' : st.learned + '/' + st.total + ' ביטויים';
-    return `<a class="jn ${cls}" href="#s-${id}" data-id="${id}" style="--ink:${INKS[k % 4]}"><span class="jdot">${cls === 'lock' ? ic('lock') : ic(sc.icon)}</span><span class="jl"><b>${esc(sc.he)}</b><small>${sub}</small></span>${cls === 'done' ? '<span class="jstamp">✓</span>' : ''}</a>`;
+    return `<a class="jn ${cls}" href="#s-${id}" data-id="${id}" ${cls === 'cur' ? 'aria-current="step"' : ''} style="--ink:${INKS[k % 4]}"><span class="jdot">${cls === 'lock' ? ic('lock') : ic(sc.icon)}</span><span class="jl"><b>${esc(sc.he)}</b><small>${sub}</small></span><span class="jn-index" dir="ltr">${String(k+1).padStart(2,'0')}</span>${cls === 'done' ? '<span class="jstamp">✓</span>' : ''}</a>`;
   }).join('')}</div>`).join('')}</div>`;
 }
 
@@ -793,23 +1018,15 @@ function renderScenario(sc) {
   const pos = STATIONS.indexOf(sc);
   const comic = !!(window.ILLU && ILLU.has(sc.id));
   const mood = {};
-  // מעדכן את הבעות הדמויות ואת בועת הדיבור/המחשבה שבתוך האיור
+  let sceneRoot;
+  // A delayed callback may only update the comic that launched it.
   const setMood = (m, say) => {
-    const svg = $('#scene svg'); if (!svg) return;
+    if (!sceneRoot?.isConnected) return;
+    const svg = sceneRoot.querySelector('svg');
+    if (!svg || svg.dataset.scene !== sc.id) return;
     for (const w of ['you', 'them']) if (m[w] && m[w] !== mood[w]) { mood[w] = m[w]; ILLU.setMood(svg, sc.id, w, m[w]); }
-    if (say !== undefined) sceneBubble(say);
-  };
-  const sceneBubble = say => {
-    const fig = $('#scene'); if (!fig) return;
-    fig.querySelectorAll('.sbub').forEach(b => b.remove());
-    if (!say) return;
-    const pos = ILLU.bubblePos(sc.id)[say.who] || [4, 4];
-    const b = document.createElement('div');
-    b.className = 'sbub ' + (say.think ? 'sb-think ' : 'sb-talk ') + say.who;
-    b.style.left = pos[0] + '%'; b.style.top = pos[1] + '%';
-    b.textContent = say.text;
-    if (!say.think) { b.lang = 'en'; b.dir = 'ltr'; }
-    fig.appendChild(b);
+    if (m.them === 'happy' || m.you === 'happy') ILLU.cue(svg);
+    if (say !== undefined) paintSceneBubble(sceneRoot, say);
   };
   const shell = () => {
     const st = stState(sc), nx = STATIONS[pos + 1];
@@ -823,15 +1040,8 @@ function renderScenario(sc) {
       ${stamped(sc) && pos >= 0 ? `<div class="note sec row" style="justify-content:space-between"><span><b>יש לכם חותמת בתחנה הזאת.</b> ${nx ? 'התחנה הבאה: ' + esc(nx.he) : 'סיימתם את כל המסע!'}</span>${nx ? `<a class="btn pri" href="#s-${nx.id}">לתחנה הבאה</a>` : ''}</div>` : ''}`;
     view.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { stopSpeak(); tab = b.dataset.t; shell(); });
     view.querySelectorAll('[data-av]').forEach(b => b.onclick = () => { setGender(b.dataset.av); shell(); });
-    if (comic && !shell.intro) {
-      shell.intro = true;
-      const L0 = sc.dialogues[0].lines, first = L0.find(l => l[0] === 'them');
-      const t1 = setTimeout(() => { if (first) setMood({ them: 'talk' }, { who: 'them', text: first[1] }); }, 900);
-      const t2 = setTimeout(() => setMood({ them: 'neutral' }), 3200);
-      const t3 = setTimeout(() => { const y = L0.find(l => l[0] === 'you'); if (y) setMood({ you: 'think' }, { who: 'you', text: heb(y[2]), think: true }); }, 3600);
-      const t4 = setTimeout(() => setMood({ you: 'neutral' }, null), 7600);
-      cur.cleanup = () => [t1, t2, t3, t4].forEach(clearTimeout);
-    }
+    sceneRoot = $('#scene'); delete mood.you; delete mood.them;
+    if (comic && !shell.intro) { shell.intro = true; ILLU.cue(sceneRoot.querySelector('svg')); }
     ({ phrases, dialog, ai: aiPane })[tab]();
   };
   cur.rerender = () => { if (tab === 'ai') shell(); };
@@ -872,7 +1082,8 @@ function renderScenario(sc) {
 
   function dialog() {
     const DL = sc.dialogues[di] || sc.dialogues[0], pane = $('#pane'), L = DL.lines;
-    let mode = 'read', step = 0, playing = false;
+    let mode = 'read', step = 0, playing = false, epoch = 0;
+    const active = token => pane.isConnected && token === epoch;
     const draw = () => {
       const shown = mode === 'read' ? L : L.slice(0, step);
       pane.innerHTML = `${sc.dialogues.length > 1 ? `<div class="row" style="margin-bottom:10px">${sc.dialogues.map((d, n) => `<button class="chip ${n === di ? 'on' : ''}" data-di="${n}">${esc(d.title)}</button>`).join('')}</div>` : ''}<h3 style="margin-bottom:4px">${esc(DL.title)}</h3>
@@ -884,17 +1095,24 @@ function renderScenario(sc) {
         </div>
         <div class="chat">${shown.map((l, k) => bubble(l, k)).join('')}</div>
         <div id="stage" style="margin-top:12px"></div>`;
-      pane.querySelectorAll('[data-di]').forEach(b => b.onclick = () => { stopSpeak(); playing = false; di = +b.dataset.di; dialog(); });
-      pane.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { stopSpeak(); playing = false; mode = b.dataset.m; step = 0; draw(); if (mode === 'role') advance(); });
+      pane.querySelectorAll('[data-di]').forEach(b => b.onclick = () => { epoch++; stopSpeak(); playing = false; di = +b.dataset.di; dialog(); });
+      pane.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { epoch++; stopSpeak(); playing = false; mode = b.dataset.m; step = 0; draw(); if (mode === 'role') advance(); });
       const pa = pane.querySelector('[data-playall]');
       if (pa) pa.onclick = async () => {
-        if (playing) { playing = false; stopSpeak(); draw(); return; }
-        playing = true; draw();
-        for (let k = 0; k < L.length && playing; k++) { hi(k); if (comic) setMood(L[k][0] === 'you' ? { you: 'talk', them: 'neutral' } : { them: 'talk', you: 'neutral' }, { who: L[k][0], text: L[k][1] }); await speak(L[k][1]); if (comic) setMood({ you: 'neutral', them: 'neutral' }); await new Promise(r => setTimeout(r, L[k][0] === 'you' ? 1600 : 300)); }
-        playing = false; hi(-1); if (comic) setMood({ you: 'neutral', them: 'neutral' }, null); draw();
+        if (playing) { epoch++; playing = false; stopSpeak(); if (comic) setMood({you:'neutral',them:'neutral'},null); draw(); return; }
+        const token = ++epoch; playing = true; draw();
+        for (let k = 0; k < L.length && playing && active(token); k++) { hi(k); if (comic) setMood(L[k][0] === 'you' ? { you: 'talk', them: 'neutral' } : { them: 'talk', you: 'neutral' }, { who: L[k][0], text: L[k][1] }); await speak(L[k][1]); if (!active(token)) return; if (comic) setMood({ you: 'neutral', them: 'neutral' }); await new Promise(r => setTimeout(r, L[k][0] === 'you' ? 1600 : 300)); }
+        if (!active(token)) return; playing = false; hi(-1); if (comic) setMood({ you: 'neutral', them: 'neutral' }, null); draw();
       };
-      pane.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => speak(L[+b.dataset.pl][1]));
-      pane.querySelectorAll('[data-pls]').forEach(b => b.onclick = () => speak(L[+b.dataset.pls][1], true));
+      const readOne = async (line, slow) => {
+        if (mode === 'role') return speak(line[1], slow);
+        const token = ++epoch; playing = false;
+        if (comic) setMood({you:'neutral',them:'neutral',[line[0]]:'talk'}, {who:line[0],text:line[1]});
+        await speak(line[1], slow);
+        if (comic && active(token)) setMood({you:'neutral',them:'neutral'});
+      };
+      pane.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => readOne(L[+b.dataset.pl],false));
+      pane.querySelectorAll('[data-pls]').forEach(b => b.onclick = () => readOne(L[+b.dataset.pls],true));
     };
     const hi = k => pane.querySelectorAll('.chat > div').forEach((m, i) => m.classList.toggle('hl', i === k));
     const av = S.avatar || S.gender || 'm';
@@ -904,8 +1122,9 @@ function renderScenario(sc) {
       : `<div class="cl them"><span class="chead">${ILLU.head('them', sc.id, av, 'neutral')}</span><div class="cb"><div class="speech"><span class="en" lang="en">${esc(l[1])}</span><span class="he">${esc(heb(l[2]))}</span></div>${tools(k)}</div></div>`;
     const bubble = (l, k) => comic ? cbubble(l, k) : `<div class="msg ${l[0]}"><span class="who">${l[0] === 'you' ? 'אתם' : 'הצד השני'}</span><span class="en" lang="en">${esc(l[1])}</span><span class="he">${esc(heb(l[2]))}</span><div class="mt"><button class="ib" data-pl="${k}" aria-label="השמעה">${ic('speaker')}</button><button class="ib" data-pls="${k}" aria-label="השמעה איטית">${ic('slow')}</button></div></div>`;
     async function advance() {
-      while (step < L.length && L[step][0] === 'them') { step++; draw(); if (comic) setMood({ them: 'talk', you: 'neutral' }, { who: 'them', text: L[step - 1][1] }); await speak(L[step - 1][1]); if (comic) setMood({ them: 'neutral' }); if (mode !== 'role') return; }
-      if (comic && step < L.length) setTimeout(() => setMood({ you: 'think' }, { who: 'you', text: heb(L[step][2]), think: true }), 500);
+      const token = ++epoch;
+      while (step < L.length && L[step][0] === 'them') { step++; draw(); if (comic) setMood({ them: 'talk', you: 'neutral' }, { who: 'them', text: L[step - 1][1] }); await speak(L[step - 1][1]); if (!active(token)) return; if (comic) setMood({ them: 'neutral' }); if (mode !== 'role') return; }
+      if (comic && step < L.length) setMood({ you: 'think' }, { who: 'you', text: heb(L[step][2]), think: true });
       if (step >= L.length) { $('#stage').innerHTML = `<div class="prompt"><b>סיימתם את הדיאלוג!</b> נסו עכשיו את אותו מצב בשיחה חופשית עם AI.<div class="row" style="margin-top:10px"><button class="btn pri" data-again>שוב</button><button class="btn acc" data-goai>לשיחה עם הדמות</button></div></div>`; const was = stamped(sc); S.dlg = S.dlg || {}; S.dlg[skey(sc)] = 1; activity(2); afterProgress(sc, was);
         $('#stage [data-again]').onclick = () => { step = 0; draw(); advance(); };
         $('#stage [data-goai]').onclick = () => { tab = 'ai'; shell(); }; return; }
@@ -920,7 +1139,7 @@ function renderScenario(sc) {
       const react = m => {
         if (!comic) return;
         setMood({ you: 'talk' }, { who: 'you', text: line[1] });
-        setTimeout(() => { setMood({ them: m, you: m === 'happy' ? 'happy' : 'neutral' }); const r = st.querySelector('[data-react]'); if (r) r.innerHTML = ILLU.head('them', sc.id, av, m); }, 900);
+        const prompt = st.firstElementChild; setTimeout(() => { if (!prompt?.isConnected) return; setMood({ them: m, you: m === 'happy' ? 'happy' : 'neutral' }); const r = st.querySelector('[data-react]'); if (r) r.innerHTML = ILLU.head('them', sc.id, av, m); }, 900);
       };
       sayBox(st.querySelector('[data-say]'), said => { const r = resultHtml(line[1], said); st.querySelector('[data-res]').innerHTML = r.html; activity(); react(r.pct >= 70 ? 'happy' : 'confused'); reveal(); }).focus();
       st.querySelector('[data-show]').onclick = () => { st.querySelector('[data-res]').innerHTML = comic ? '' : `<div class="res en" style="text-align:left">${esc(line[1])}</div>`; speak(line[1]); react('neutral'); reveal(); };
@@ -945,7 +1164,7 @@ function renderScenario(sc) {
     const logEl = $('#log');
     const cb = $('#call'); if (cb) cb.onclick = () => callMode(sc);
     const add = html => { logEl.insertAdjacentHTML('beforeend', html); logEl.lastElementChild.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return logEl.lastElementChild; };
-    const transcript = () => log.map(m => (m.who === 'ai' ? 'CHARACTER: ' : 'LEARNER: ') + m.text).join('\n');
+    const transcript = () => recentTranscript(log);
     const base = `You are role-playing ${sc.role} in a short spoken English practice scene for a Hebrew-speaking traveler. Learner level: ${CEFR[lv]}. Stay in character, keep each reply to 1-3 short sentences, ask a question that moves the scene forward, and never switch to Hebrew in "reply".`;
     let busy = false;
     async function turn(extra) {
@@ -969,7 +1188,7 @@ function renderScenario(sc) {
         speak(j.reply);
       } catch (e) {
         t.remove();
-        add(`<div class="fix">${e && e.code === 'rate_limited' ? 'יותר מדי בקשות ברצף. חכו רגע ונסו שוב.' : e && e.code === 'not_granted' ? 'השיחה עם AI לא אושרה בתצוגה הזו.' : 'משהו השתבש בחיבור ל-AI. נסו שוב.'}</div>`);
+        add(`<div class="fix">${e && e.code === 'rate_limited' ? (e.limit === 'daily' ? 'הגעתם למכסה היומית. נסו שוב מחר.' : 'יותר מדי בקשות ברצף. חכו רגע ונסו שוב.') : e && e.code === 'not_granted' ? 'השיחה עם AI לא אושרה בתצוגה הזו.' : 'משהו השתבש בחיבור ל-AI. נסו שוב.'}</div>`);
       }
       busy = false;
     }
@@ -1014,7 +1233,7 @@ function callMode(sc) {
   const lv = S.level || 1, log = [], turns = [];
   let active = true, sess = null, state = 'thinking', showText = false, t0 = Date.now(), timer, usedTap = false;
   const base = `You are role-playing ${sc.role} in a spoken, phone-call-like English practice scene with a Hebrew-speaking traveler. Learner level: ${CEFR[lv]}. Stay in character. Speak naturally but keep each reply to 1-2 short sentences, and end with a question or prompt that keeps the scene going. No lists, emojis or stage directions.`;
-  const transcript = () => log.map(m => (m.who === 'ai' ? 'CHARACTER: ' : 'LEARNER: ') + m.text).join('\n');
+  const transcript = () => recentTranscript(log);
   view.innerHTML = `<div class="call" data-state="thinking">
     <div class="call-top"><span class="muted small">שיחה קולית · ${esc(sc.he)}</span><span id="clock" class="small">0:00</span></div>
     <div class="avatar"><span class="ring"></span><span class="face">${ic(sc.icon)}</span></div>
@@ -1046,8 +1265,8 @@ function callMode(sc) {
     let j;
     try { j = await aiTurn(); } catch (e) {
       if (!active) return;
-      set('idle', e && e.code === 'rate_limited' ? 'הגעתם למכסה היומית. נסו שוב מחר.' : 'בעיה בחיבור. לחצו על המיקרופון כדי לנסות שוב.');
-      talk.onclick = () => { if (state === 'idle') step(); }; return;
+      set('idle', e && e.code === 'rate_limited' ? (e.limit === 'minute' ? 'יותר מדי בקשות ברצף. חכו רגע ונסו שוב.' : 'הגעתם למכסה היומית. נסו שוב מחר.') : 'בעיה בחיבור. לחצו על המיקרופון כדי לנסות שוב.');
+      return;
     }
     if (!active) return;
     const last = turns[turns.length - 1];
@@ -1082,6 +1301,7 @@ function callMode(sc) {
     } catch (e) { usedTap = true; set('tap', 'לחצו על המיקרופון כדי לדבר'); }
   }
   talk.onclick = () => {
+    if (state === 'idle') { step(); return; }
     if (state === 'listening' && sess) { sess.stop(); return; }
     if (state === 'speaking') { stopSpeak(); return; }
     if (state === 'tap') startListening(false);
@@ -1127,8 +1347,8 @@ async function callSummary(sc, lv, log, turns, dur) {
   });
   $('#again').onclick = () => callMode(sc);
   try {
-    const stats = `turns: ${turns.length}, avg words per turn: ${avgWords}, speech-recognition confidence: ${clarity == null ? 'unknown' : clarity + '%'}, seconds to answer per turn: ${turns.map(t => t.wait).join(', ')}`;
-    const raw = await askAI(`A Hebrew-speaking learner (${CEFR[lv]}) just finished a SPOKEN role-play (${sc.en}). Their lines were captured by speech recognition, so ignore punctuation and capitalization.\nStats: ${stats}\nTranscript:\n${log.map(m => (m.who === 'ai' ? 'CHARACTER: ' : 'LEARNER: ') + m.text).join('\n')}\n\nWrite short, encouraging spoken-skills feedback IN HEBREW: 1) fluency (sentence length, hesitation), 2) clarity, and if the recognized text suggests a mispronounced word (a wrong but similar-sounding word), mention it, 3) one concrete tip for next time. Plain text, no markdown symbols, max 110 words.`);
+    const stats = `turns: ${turns.length}, avg words per turn: ${avgWords}, speech-recognition confidence: ${clarity == null ? 'unknown' : clarity + '%'}, seconds to answer per turn: ${turns.slice(-20).map(t => t.wait).join(', ')}`;
+    const raw = await askAI(`A Hebrew-speaking learner (${CEFR[lv]}) just finished a SPOKEN role-play (${sc.en}). Their lines were captured by speech recognition, so ignore punctuation and capitalization.\nStats: ${stats}\nTranscript:\n${recentTranscript(log)}\n\nWrite short, encouraging spoken-skills feedback IN HEBREW: 1) fluency (sentence length, hesitation), 2) clarity, and if the recognized text suggests a mispronounced word (a wrong but similar-sounding word), mention it, 3) one concrete tip for next time. Plain text, no markdown symbols, max 110 words.`);
     const fb = $('#fb'); if (fb) { fb.classList.remove('muted'); fb.textContent = String(raw).trim(); }
   } catch (e) { const fb = $('#fb'); if (fb) fb.textContent = 'לא הצלחנו להכין משוב הפעם.'; }
 }
@@ -1141,7 +1361,7 @@ function afterProgress(sc, was = stamped(sc)) {
 function stampModal(sc) {
   const nx = STATIONS[STATIONS.indexOf(sc) + 1];
   const d = document.createElement('div'); d.className = 'modal';
-  d.innerHTML = `<div class="modal-box" role="dialog" aria-label="חותמת חדשה"><div class="bigstamp"><span>${ic(sc.icon)}</span><b></b><small>${new Date().toLocaleDateString('he-IL')}</small></div>
+  d.innerHTML = `<div class="modal-box" role="dialog" aria-label="חותמת חדשה"><div class="bigstamp stamp-fresh"><span>${ic(sc.icon)}</span><b></b><small>${new Date().toLocaleDateString('he-IL')}</small></div>
     <h2>חותמת חדשה בדרכון!</h2><p>${nx ? 'נפתחה התחנה הבאה: <b></b>' : 'סיימתם את כל המסע. כל הכבוד!'}</p>
     <div class="row" style="justify-content:center">${nx ? `<a class="btn pri" href="#s-${nx.id}">לתחנה הבאה</a>` : ''}<button class="btn" data-x>${nx ? 'להישאר כאן' : 'סגירה'}</button></div></div>`;
   d.querySelector('.bigstamp b').textContent = sc.he;
@@ -1198,10 +1418,13 @@ function renderReview() {
 /* --- שיעור יומי --- */
 function nextUnit() {
   const lvl = Math.max(1, S.level || 1), t = tripInfo();
-  const order = t && t.active ? t.focus.concat(STATIONS.filter(x => !t.focus.includes(x))) : STATIONS.filter(isOpen);
-  const size = t && t.active ? t.perDay : 3;
-  for (const pass of [lvl, 3]) for (const sc of order) {
-    const c = sc.phrases.map((p, i) => ({ sc, p, i, id: sc.id + '.' + i })).filter(x => x.p[0] <= pass && !S.cards[x.id]);
+  const tripActive = t && t.active && !t.onTrip;
+  const order = tripActive ? t.focus.concat(STATIONS.filter(x => isOpen(x) && !t.focus.includes(x))) : STATIONS.filter(isOpen);
+  const size = tripActive ? t.perDay : ({ 5: 2, 10: 3, 20: 6 }[S.goalMin] || 3);
+  for (const sc of order) {
+    const focus = tripActive && t.focus.includes(sc);
+    const c = sc.phrases.map((p, i) => ({ sc, p, i, id: sc.id + '.' + i }))
+      .filter(x => (focus ? x.p[0] <= lvl : x.p[0] === lvl) && !S.cards[x.id]);
     if (c.length) return { sc, fresh: c.slice(0, size) };
   }
   return { sc: null, fresh: [] };
@@ -1306,8 +1529,9 @@ function tripInfo() {
   const lvl = Math.max(1, S.level || 1);
   const all = []; focus.forEach(sc => sc.phrases.forEach((p, i) => { if (p[0] <= lvl) all.push(sc.id + '.' + i); }));
   const learned = all.filter(id => S.cards[id]).length, left = all.length - learned;
-  const perDay = Math.min(8, Math.max(3, Math.ceil(left / Math.max(1, daysLeft))));
-  return { t, daysLeft, focus, total: all.length, learned, left, perDay, active: daysLeft >= 0, onTrip: daysLeft <= 0 };
+  const required = Math.ceil(left / Math.max(1, daysLeft));
+  const perDay = Math.min(8, Math.max(3, required));
+  return { t, daysLeft, focus, total: all.length, learned, left, perDay, required, active: daysLeft >= 0, onTrip: daysLeft <= 0 };
 }
 function tripCard() {
   const i = tripInfo();
@@ -1324,7 +1548,7 @@ function renderTrip() {
       <div class="route"><span><b>TLV</b><small>תל אביב</small></span><span class="line">${ic('plane')}</span><span><b style="font-size:clamp(26px,6vw,40px)">${esc(i.t.dest)}</b><small>${esc(i.t.date.split('-').reverse().join('.'))}</small></span></div>
       <div class="fields"><div><span>${i.onTrip ? 'סטטוס' : 'ימים לטיסה'}</span><b>${i.onTrip ? 'בטיול' : i.daysLeft}</b></div><div><span>מוכנות</span><b>${pct}%</b></div><div><span>נשארו ללמוד</span><b>${i.left}</b></div><div><span>ביום</span><b>${i.perDay}</b></div></div></div>
       <div class="stub"><div><span class="small">${i.onTrip ? 'במצב חירום' : 'השיעור של היום'}</span></div><a class="btn" style="background:#fff;color:#121a2b;border-color:#fff" href="${i.onTrip ? '#sos' : '#lesson'}">${i.onTrip ? 'שלף חירום' : 'להתחיל'}</a></div></section>
-    <section class="sec"><h2>התוכנית שלכם</h2><p class="muted" style="margin-top:0">${i.onTrip ? 'הנה מה שתרגלתם. ממשיכים לחזור כל יום כדי לשמור על זה טרי.' : `השיעור היומי מתמקד עכשיו בתרחישים האלה לפי הסדר: ${i.perDay} ביטויים חדשים ביום יספיקו כדי לסיים עד הטיסה.`}</p>
+    <section class="sec"><h2>התוכנית שלכם</h2><p class="muted" style="margin-top:0">${i.onTrip ? 'הנה מה שתרגלתם. ממשיכים לחזור כל יום כדי לשמור על זה טרי.' : `השיעור היומי מתמקד עכשיו בתרחישים האלה לפי הסדר: ${i.required > 8 ? 'נשאר מעט זמן: נדרשים כ-' + i.required + ' ביטויים ביום לכיסוי מלא. מומלץ לתעדף את החשובים ביותר.' : i.left ? 'מומלץ לתרגל כ-' + i.perDay + ' ביטויים חדשים ביום.' : 'כל הביטויים בתוכנית נלמדו. עכשיו כדאי לחזור עליהם.'}`}</p>
       <div class="grid">${i.focus.map(sc => { const lvl = Math.max(1, S.level || 1), all = sc.phrases.filter(p => p[0] <= lvl).length, n = sc.phrases.filter((p, k) => p[0] <= lvl && S.cards[sc.id + '.' + k]).length;
         return `<a class="dest" href="#s-${sc.id}"><span class="ico">${n >= all ? ic('check') : ic(sc.icon)}</span><span style="flex:1"><b>${sc.he}</b><span class="muted small">${n}/${all} ביטויים</span><div class="bar"><i style="width:${all ? n / all * 100 : 0}%"></i></div></span></a>`; }).join('')}</div></section>
     <section class="sec qcard"><h2 style="margin:0 0 6px">טיפים ל${esc(i.t.dest)}</h2><div id="tips">${i.t.tips ? '' : `<p class="muted" style="margin-top:0">טיפים קצרים על שפה, נימוס, טיפים ומשפטים שימושיים ליעד שלכם.</p>`}</div>
@@ -1385,7 +1609,8 @@ function badgeHtml([id, name, desc], k = 0) {
 function renderBadges() {
   const n = BADGES.filter(b => S.badges && S.badges[b[0]]).length;
   view.innerHTML = `<a class="back" href="#home">${ic('back')} חזרה</a>
-    <h1 style="font-size:clamp(28px,5vw,40px);margin:6px 0 4px">הדרכון שלי</h1><p class="muted" style="margin-top:0">${STATIONS.filter(stamped).length} חותמות מסע · ${n} הישגים · שיא רצף: ${S.bestStreak || 0} ימים · ${S.lessons || 0} שיעורים</p>
+    <header class="passport-cover"><div><span lang="en" dir="ltr">TRAVEL ENGLISH · PASSPORT</span><h1>הדרכון שלי</h1><p>כל חותמת היא עוד מקום שבו האנגלית שלך עובדת.</p></div><div class="passport-seal" aria-hidden="true">${ic('plane')}<span>מסע ${JN()}</span></div><div class="passport-stats"><div><b>${STATIONS.filter(sc => stamped(sc)).length}</b><span>חותמות מסע</span></div><div><b>${n}</b><span>הישגים</span></div><div><b>${S.bestStreak || 0}</b><span>שיא רצף</span></div><div><b>${S.lessons || 0}</b><span>שיעורים</span></div></div></header>
+    ${missionLink()}
     <section class="pp-page"><h2>חותמות המסע</h2><div class="stamps">${STATIONS.map((sc, k) => `<a class="pstamp ${stamped(sc) ? 'on' : ''}" href="#s-${sc.id}" style="--ink:${INKS[k % 4]};--rot:${(k % 5 - 2) * 5}deg"><span>${ic(sc.icon)}</span><b>${esc(sc.he)}</b><small>${stamped(sc) ? new Date(S.stamps[skey(sc)]).toLocaleDateString('he-IL') : 'עוד לא'}</small></a>`).join('')}</div></section>
     <section class="pp-page"><h2>הישגים</h2><div class="badges">${BADGES.map((b, k) => badgeHtml(b, k)).join('')}</div></section>
     <section class="sec qcard"><h2 style="margin:0 0 6px">סדר התחנות</h2><p class="muted" style="margin-top:0">כברירת מחדל התחנות נפתחות לפי סדר הטיול. מי שכבר מרגיש בטוח יכול לפתוח את כולן.</p>
@@ -1437,6 +1662,6 @@ function renderMethod() {
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => {};
 if ('serviceWorker' in navigator && !window.claude) { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {} }
 // אם החיבור ל-Firebase לא נטען (למשל בלי אינטרנט), ממשיכים עם ההתקדמות שבמכשיר
-if (HOSTED) setTimeout(() => { if (!window.Cloud) { window.Cloud = { available: false, ready: true }; flash('אין חיבור לחשבון. ההתקדמות נשמרת במכשיר בינתיים.'); route(); } }, 10000);
+if (HOSTED) setTimeout(() => { if (!window.Cloud) { window.Cloud = { available: false, ready: true }; showSync('offline'); flash('אין חיבור לחשבון. אפשר לתרגל במצב מקומי.'); route(); } }, 10000);
 route();
 }

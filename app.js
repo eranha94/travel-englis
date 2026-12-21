@@ -75,7 +75,7 @@ const G_MAP = {
   'מרגישים': ['מרגיש', 'מרגישה'], 'בטוחים': ['בטוח', 'בטוחה'], 'נתקעים': ['נתקע', 'נתקעת'], 'רשומים': ['רשום', 'רשומה']
 };
 const G_PHRASE = [['ברוכים השבים', ['ברוך השב', 'ברוכה השבה']], ['המטייל/ת שלנו', ['המטייל שלנו', 'המטיילת שלנו']], ['מטייל/ת', ['מטייל', 'מטיילת']]];
-const G_SKIP = '.en,.he,.thought,.sbub,.speech,[data-raw],script,style,textarea';
+const G_SKIP = '.ph,.en,.he,.thought,.sbub,.speech,[data-raw],script,style,textarea';
 function gText(t) {
   const gi = S.gender === 'f' ? 1 : 0;
   for (const [a, b] of G_PHRASE) if (t.includes(a)) t = t.split(a).join(b[gi]);
@@ -376,7 +376,10 @@ function route() {
   if (h.startsWith('s-')) { const sc = SC.find(x => x.id === h.slice(2)); if (sc) return renderScenario(sc); }
   renderHome();
 }
-addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
+addEventListener('hashchange', () => {
+  const go = () => { route(); scrollTo(0, 0); };
+  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(go); else go();
+});
 
 /* ---------- חשבון: כניסה, הרשמה וסנכרון ---------- */
 function drawWho() {
@@ -577,7 +580,7 @@ function answerThen(el, ok, text, next) {
 }
 const goScene = (sc, m, say) => {
   const fig = $('#scene'); if (!fig) return;
-  const svg = fig.querySelector('svg');
+  const svg = fig.querySelector('.ph');
   if (m) for (const w of ['you', 'them']) if (m[w]) ILLU.setMood(svg, sc.id, w, m[w]);
   if (say === undefined) return;
   fig.querySelectorAll('.sbub').forEach(b => b.remove());
@@ -585,7 +588,7 @@ const goScene = (sc, m, say) => {
   const pos = ILLU.bubblePos(sc.id)[say.who] || [4, 4];
   const b = document.createElement('div');
   b.className = 'sbub ' + (say.think ? 'sb-think ' : 'sb-talk ') + say.who;
-  b.style.left = pos[0] + '%'; b.style.top = pos[1] + '%'; b.textContent = say.text;
+  b.textContent = say.text;
   if (!say.think) { b.lang = 'en'; b.dir = 'ltr'; }
   fig.appendChild(b);
 };
@@ -837,7 +840,7 @@ function renderScenario(sc) {
   const mood = {};
   // מעדכן את הבעות הדמויות ואת בועת הדיבור/המחשבה שבתוך האיור
   const setMood = (m, say) => {
-    const svg = $('#scene svg'); if (!svg) return;
+    const svg = $('#scene .ph'); if (!svg) return;
     for (const w of ['you', 'them']) if (m[w] && m[w] !== mood[w]) { mood[w] = m[w]; ILLU.setMood(svg, sc.id, w, m[w]); }
     if (say !== undefined) sceneBubble(say);
   };
@@ -848,7 +851,6 @@ function renderScenario(sc) {
     const pos = ILLU.bubblePos(sc.id)[say.who] || [4, 4];
     const b = document.createElement('div');
     b.className = 'sbub ' + (say.think ? 'sb-think ' : 'sb-talk ') + say.who;
-    b.style.left = pos[0] + '%'; b.style.top = pos[1] + '%';
     b.textContent = say.text;
     if (!say.think) { b.lang = 'en'; b.dir = 'ltr'; }
     fig.appendChild(b);

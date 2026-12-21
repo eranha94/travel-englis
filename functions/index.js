@@ -20,7 +20,7 @@ exports.ai = onRequest({ region: 'europe-west1', secrets: [KEY], cors: false, ma
   try { uid = (await admin.auth().verifyIdToken(m[1])).uid; } catch (e) { return res.status(401).json({ error: 'invalid token' }); }
 
   const prompt = req.body && req.body.prompt;
-  if (typeof prompt !== 'string' || !prompt || prompt.length > 8000) return res.status(400).json({ error: 'bad prompt' });
+  if (typeof prompt !== 'string' || !prompt || prompt.length > 12000) return res.status(400).json({ error: 'bad prompt' });
 
   const day = new Date().toISOString().slice(0, 10);
   const ref = admin.firestore().doc(`usage/${uid}_${day}`);
@@ -36,7 +36,7 @@ exports.ai = onRequest({ region: 'europe-west1', secrets: [KEY], cors: false, ma
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': KEY.value(), 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: MODEL, max_tokens: 500, messages: [{ role: 'user', content: prompt }] })
+      body: JSON.stringify({ model: MODEL, max_tokens: Math.min(3000, Math.max(200, parseInt(req.body.max, 10) || 500)), messages: [{ role: 'user', content: prompt }] })
     });
     const j = await r.json();
     if (!r.ok) return res.status(502).json({ error: (j.error && j.error.message) || 'upstream error' });

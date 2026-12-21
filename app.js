@@ -316,18 +316,37 @@ function resultHtml(target, said) {
 }
 
 const aiAvailable = () => !!(cap.sample || (CFG.aiEndpoint && location.protocol.startsWith('http') && !window.claude));
-async function askAI(prompt) {
+async function askAI(prompt, opt = {}) {
   if (S.gender) prompt += `\n\nThe learner is ${S.gender === 'f' ? 'a woman' : 'a man'}: whenever you write Hebrew to or about the learner, use ${S.gender === 'f' ? 'feminine' : 'masculine'} singular forms.`;
-  if (cap.sample) { const r = await cap.sample(prompt, { cache: false, modelTier: 'quick' }); return r.text; }
+  if (cap.sample) { const r = await cap.sample(prompt, { cache: false, modelTier: opt.max > 800 ? 'default' : 'quick' }); return r.text; }
   const headers = { 'Content-Type': 'application/json' };
   if (authMode() && Cloud.user) headers.Authorization = 'Bearer ' + await Cloud.token();
-  const res = await fetch(CFG.aiEndpoint, { method: 'POST', headers, body: JSON.stringify({ prompt }) });
+  const res = await fetch(CFG.aiEndpoint, { method: 'POST', headers, body: JSON.stringify({ prompt, max: opt.max || 500 }) });
   if (res.status === 429) throw { code: 'rate_limited' };
   if (!res.ok) throw new Error('ai ' + res.status);
   return (await res.json()).text;
 }
 const parseJSON = t => { const m = String(t).match(/\{[\s\S]*\}/); return m ? JSON.parse(m[0]) : null; };
 
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function confetti(n = 70) {
+  if (calm()) return;
+  const box = document.createElement('div'); box.className = 'confetti';
+  const cols = ['#c2463a', '#1f3a6b', '#2d7a52', '#d8b46a', '#6b4a9a'];
+  for (let i = 0; i < n; i++) {
+    const e = document.createElement('i');
+    e.style.left = Math.random() * 100 + '%'; e.style.background = cols[i % 5];
+    e.style.setProperty('--x', (Math.random() * 160 - 80) + 'px'); e.style.setProperty('--r', (Math.random() * 720 - 360) + 'deg');
+    e.style.setProperty('--d', (1.6 + Math.random() * 1.4) + 's'); e.style.animationDelay = Math.random() * .35 + 's';
+    box.appendChild(e);
+  }
+  document.body.appendChild(box); setTimeout(() => box.remove(), 3800);
+}
+function planeFly() {
+  if (calm()) return;
+  const d = document.createElement('div'); d.className = 'plane-fly'; d.innerHTML = ic('plane');
+  document.body.appendChild(d); setTimeout(() => d.remove(), 2000);
+}
 let flashT;
 function flash(t) { const f = $('#flash'); f.textContent = t; f.classList.add('on'); clearTimeout(flashT); flashT = setTimeout(() => f.classList.remove('on'), 2600); }
 
@@ -484,7 +503,8 @@ function renderHome() {
     if (L < 3) {
       view.innerHTML = `<div class="solo"><div class="bigstamp" style="--x:1"><span>${ic('plane')}</span><b>מסע ${L} הושלם</b><small>${new Date().toLocaleDateString('he-IL')}</small></div><h1>${G('עלית', 'עלית')} רמה!</h1><p>מסע ${L + 1}: ${LEVELS[L + 1]}. אותן תחנות, משפטים חדשים.</p>
         <div class="solo-actions"><button class="btn pri big" id="up">יוצאים למסע ${L + 1}</button></div></div>`;
-      $('#up').onclick = () => { S.level = L + 1; checkBadges(); save(); location.hash = '#go-' + STATIONS[0].id; };
+      setTimeout(() => confetti(110), 300);
+      $('#up').onclick = () => { S.level = L + 1; checkBadges(); save(); planeFly(); setTimeout(() => { location.hash = '#go-' + STATIONS[0].id; }, 900); };
       return;
     }
   }
@@ -502,8 +522,8 @@ function renderHome() {
   }
   const st = stState(ns), comicNs = !!(window.ILLU && ILLU.has(ns.id));
   view.innerHTML = `<div class="solo">
-    ${comicNs ? `<figure class="scene" id="scene">${ILLU.scene(ns.id, S.avatar || S.gender || 'm', {})}</figure>` : `<span class="stampc">${ic(ns.icon)}</span>`}
-    <span class="solo-kicker">מסע ${JN()} · תחנה ${STATIONS.indexOf(ns) + 1}/${STATIONS.length}</span><h1>${esc(ns.he)}</h1><p>${esc(STORY[ns.id] || '')}</p>
+    ${comicNs ? `<figure class="scene" id="scene">${ILLU.scene(ns.id, S.avatar || S.gender || 'm', {}, sceneOpts())}</figure>` : `<span class="stampc">${ic(ns.icon)}</span>`}
+    <span class="solo-kicker">${tripPack() ? 'מסע ל' + esc(S.trip.dest) : 'מסע ' + JN()} · תחנה ${STATIONS.indexOf(ns) + 1}/${STATIONS.length}</span><h1>${esc(ns.he)}</h1><p>${esc(STORY[ns.id] || '')}</p>
     <div class="solo-actions"><a class="btn pri big" href="#go-${ns.id}">${st.learned || st.dlg ? 'להמשיך' : 'יוצאים לדרך'}</a></div>${meta}</div>`;
 }
 function renderMap() {
@@ -519,15 +539,26 @@ function renderMap() {
 
 /* ---------- נגן צעד-אחר-צעד ---------- */
 function flow(steps, exit) {
-  let k = 0;
+  let k = 0, busy = false;
   document.body.classList.add('in-flow');
+  view.innerHTML = `<div class="flow"><div class="fl-top"><a class="fl-x" href="${exit}" aria-label="יציאה">✕</a><div class="bar"><i style="width:0%"></i></div></div><div class="fl-body"></div></div>`;
+  const bar = view.querySelector('.fl-top .bar i');
   const draw = () => {
     stopSpeak();
-    view.innerHTML = `<div class="flow"><div class="fl-top"><a class="fl-x" href="${exit}" aria-label="יציאה">✕</a><div class="bar"><i style="width:${Math.round(k / steps.length * 100)}%"></i></div></div><div class="fl-body"></div></div>`;
-    steps[k](view.querySelector('.fl-body'), next);
+    const old = view.querySelector('.fl-body'); if (!old) return;
+    const body = document.createElement('div'); body.className = 'fl-body';
+    old.replaceWith(body);
+    requestAnimationFrame(() => { bar.style.width = Math.round(k / steps.length * 100) + '%'; });
+    steps[k](body, next);
     scrollTo(0, 0);
   };
-  const next = () => { k++; if (k < steps.length) draw(); };
+  // מעבר רך: המסך הנוכחי יוצא, ואז נכנס הבא
+  const next = () => {
+    if (busy || k + 1 >= steps.length) { if (k + 1 >= steps.length) k = steps.length; return; }
+    const cur = view.querySelector('.fl-body'); if (!cur) return;
+    busy = true; k++; cur.classList.add('out');
+    setTimeout(() => { busy = false; draw(); }, 200);
+  };
   draw();
 }
 // אחרי תשובה: משמיעים את התשובה הנכונה עד הסוף, ורק אז ממשיכים.
@@ -589,6 +620,7 @@ function testOut(sc, items, DL) {
       el.innerHTML = `<div class="bigstamp"><span>${ic(sc.icon)}</span><b></b><small>${new Date().toLocaleDateString('he-IL')}</small></div><h1>קפיצה מוצלחת!</h1><p>${G('ידעת', 'ידעת')} הכול. החותמת שלך.</p>
         <div class="solo-actions">${nx ? `<a class="btn pri big" href="#go-${nx.id}">לתחנה הבאה</a>` : `<a class="btn pri big" href="#home">לאוצר המילים של המסע</a>`}</div>`;
       el.querySelector('.bigstamp b').textContent = sc.he;
+      setTimeout(() => confetti(90), 350);
     } else {
       el.innerHTML = `<span class="stampc" style="--ink:var(--blue)">${ic('book')}</span><h1>כמעט!</h1><p>${wrong === 1 ? 'טעות אחת' : wrong + ' טעויות'}. נעבור על התחנה צעד אחר צעד.</p>
         <div class="solo-actions"><button class="btn pri big" id="again">להתחיל את התחנה</button></div>`;
@@ -630,6 +662,7 @@ function renderVocab(c) {
   steps.push(el => {
     S.vdone = S.vdone || {}; S.vdone[L + '.' + c] = Date.now(); activity(2); checkBadges(); save();
     const left = (VOC[L] || []).filter((_, k) => !vocabSetDone(L, k)).length;
+    setTimeout(() => confetti(50), 250);
     el.innerHTML = `<span class="stampc" style="--ink:var(--plum)">${ic('check')}</span><h1>6 מילים חדשות!</h1><p>${left ? `נשארו ${left} חבילות עד סוף המסע.` : 'סיימתם את אוצר המילים של המסע.'}</p>
       <div class="solo-actions"><a class="btn pri big" href="#home">${left ? 'לחבילה הבאה' : 'להמשך'}</a></div>`;
   });
@@ -648,8 +681,9 @@ function renderGo(sc) {
   const fresh = items.filter(x => !S.cards[x.id]);
   const learn = fresh.length ? fresh : items;
   // מסע 1: הדיאלוג הראשון; מסע 2: השני; מסע 3: הראשון, בלי בועת מחשבה בעברית (רק רמז לפי בקשה)
-  const DL = sc.dialogues[L === 2 && sc.dialogues[1] ? 1 : 0], hard = L === 3;
-  const pic = () => comic ? `<figure class="scene" id="scene">${ILLU.scene(sc.id, av, {})}</figure>` : `<span class="stampc">${ic(sc.icon)}</span>`;
+  const pk = packFor(sc), dest = tripPack() ? S.trip.dest : '';
+  const DL = pk ? { title: pk.title_he || sc.dialogues[0].title, lines: pk.lines } : sc.dialogues[L === 2 && sc.dialogues[1] ? 1 : 0], hard = L === 3;
+  const pic = () => comic ? `<figure class="scene" id="scene">${ILLU.scene(sc.id, av, {}, sceneOpts())}</figure>` : `<span class="stampc">${ic(sc.icon)}</span>`;
   const steps = [];
   // פתיחה
   steps.push((el, next) => {
@@ -685,9 +719,14 @@ function renderGo(sc) {
       answerThen(el, ok, x.p[1], next);
     });
   }));
+  // טיפ מקומי מהיעד
+  if (pk && pk.tip_he) steps.push((el, next) => {
+    el.innerHTML = `<span class="stampc" style="--ink:var(--green)">${ic('compass')}</span><span class="solo-kicker">טיפ מקומי · ${esc(dest)}</span><h1>${esc(pk.place || dest)}</h1><p data-raw>${esc(pk.tip_he)}</p><div class="solo-actions"><button class="btn pri big" id="n">להמשיך</button></div>`;
+    $('#n').onclick = next;
+  });
   // הדיאלוג
   steps.push((el, next) => {
-    el.innerHTML = `${pic()}<span class="solo-kicker">שיחה</span><h1>${esc(DL.title)}</h1><p>עכשיו התור שלכם לדבר.</p><div class="solo-actions"><button class="btn pri big" id="n">מתחילים</button></div>`;
+    el.innerHTML = `${pic()}<span class="solo-kicker">${pk ? 'שיחה ב' + esc(dest) : 'שיחה'}</span><h1>${esc(DL.title)}</h1><p>עכשיו התור שלכם לדבר.</p><div class="solo-actions"><button class="btn pri big" id="n">מתחילים</button></div>`;
     $('#n').onclick = next;
   });
   DL.lines.forEach((l, n) => steps.push((el, next) => {
@@ -699,7 +738,8 @@ function renderGo(sc) {
       $('#tr').onclick = () => { $('#he').hidden = false; $('#tr').hidden = true; };
       $('#pl').onclick = () => speak(l[1]);
       $('#n').onclick = next;
-      setTimeout(() => { if (comic) goScene(sc, { them: 'talk' }, { who: 'them', text: l[1] }); speak(l[1]).then(() => { if (comic) goScene(sc, { them: 'neutral' }); }); }, 300);
+      if (comic) setTimeout(() => goScene(sc, { them: 'think' }, { who: 'them', text: '…' }), 150);
+      setTimeout(() => { if (comic) goScene(sc, { them: 'talk' }, { who: 'them', text: l[1] }); speak(l[1]).then(() => { if (comic) goScene(sc, { them: 'neutral' }); }); }, comic ? 800 : 300);
     } else {
       el.innerHTML = hard
         ? `${pic()}<div class="thought big" data-raw id="th">?</div><span class="muted small">מה הייתם עונים? אמרו את זה באנגלית.</span><button class="linkb" id="hint">רמז בעברית</button>`
@@ -728,6 +768,7 @@ function renderGo(sc) {
         <div class="solo-actions">${nx ? `<a class="btn pri big" href="#go-${nx.id}">לתחנה הבאה</a>` : `<a class="btn pri big" href="#home">לאוצר המילים של המסע</a>`}<a class="linkb" href="#s-${sc.id}">שיחה חופשית עם הדמות</a></div>`
       : `<span class="stampc">${ic('check')}</span><h1>כל הכבוד!</h1><p>נשארו עוד ביטויים בתחנה לפני החותמת.</p><div class="solo-actions"><a class="btn pri big" href="#go-${sc.id}">להמשיך</a></div>`;
     const bb = el.querySelector('.bigstamp b'); if (bb) bb.textContent = sc.he;
+    if (got && !was) setTimeout(() => confetti(90), 350);
   });
   flow(steps, '#home');
 }
@@ -744,12 +785,13 @@ function nextCard(sc) {
 }
 function journeyMap() {
   const ns = nextStation(); let n = 0;
-  return `<div class="jmap">${JR.map(c => `<div class="jch"><span class="jch-t">${esc(c.ch)}</span>${c.ids.map(id => {
+  const done = STATIONS.filter(x => stamped(x)).length;
+  return `<div class="jmap" style="--prog:${Math.round(done / STATIONS.length * 100)}%">${JR.map(c => `<div class="jch"><span class="jch-t">${esc(c.ch)}</span>${c.ids.map(id => {
     const sc = SC.find(x => x.id === id); if (!sc) return '';
     const k = n++, st = stState(sc), open = isOpen(sc);
     const cls = stamped(sc) ? 'done' : sc === ns ? 'cur' : open ? 'open' : 'lock';
     const sub = cls === 'done' ? 'חותמת בדרכון' : cls === 'cur' ? 'אתם כאן' : cls === 'lock' ? 'נפתח בהמשך' : st.learned + '/' + st.total + ' ביטויים';
-    return `<a class="jn ${cls}" href="#s-${id}" data-id="${id}" style="--ink:${INKS[k % 4]}"><span class="jdot">${cls === 'lock' ? ic('lock') : ic(sc.icon)}</span><span class="jl"><b>${esc(sc.he)}</b><small>${sub}</small></span>${cls === 'done' ? '<span class="jstamp">✓</span>' : ''}</a>`;
+    return `<a class="jn ${cls}" href="#s-${id}" data-id="${id}" style="--ink:${INKS[k % 4]};animation-delay:${k * 45}ms"><span class="jdot">${cls === 'lock' ? ic('lock') : ic(sc.icon)}</span><span class="jl"><b>${esc(sc.he)}</b><small>${sub}</small></span>${cls === 'done' ? '<span class="jstamp">✓</span>' : ''}</a>`;
   }).join('')}</div>`).join('')}</div>`;
 }
 
@@ -815,7 +857,7 @@ function renderScenario(sc) {
     const st = stState(sc), nx = STATIONS[pos + 1];
     view.innerHTML = `<a class="back" href="#home">${ic('back')} למפת המסע</a>
       <div class="st-head"><span class="stampc">${ic(sc.icon)}</span><div><span class="small muted">${pos >= 0 ? 'תחנה ' + (pos + 1) + ' · ' : ''}${esc(chapterOf(sc.id))}</span><h1>${sc.he}</h1><span class="en muted">${sc.en}</span></div></div>
-      ${comic ? `<figure class="scene" id="scene">${ILLU.scene(sc.id, S.avatar || S.gender || 'm', {})}${STORY[sc.id] ? `<figcaption class="caption">${esc(STORY[sc.id])}</figcaption>` : ''}</figure>
+      ${comic ? `<figure class="scene" id="scene">${ILLU.scene(sc.id, S.avatar || S.gender || 'm', {}, sceneOpts())}${STORY[sc.id] ? `<figcaption class="caption">${esc(STORY[sc.id])}</figcaption>` : ''}</figure>
         ${S.avatar || S.gender ? '' : `<div class="note row" style="justify-content:space-between;margin-bottom:12px"><b>מי יוצא למסע?</b><span class="row"><button class="chip" data-av="m">מטייל</button><button class="chip" data-av="f">מטיילת</button></span></div>`}`
         : STORY[sc.id] ? `<p class="story">${esc(STORY[sc.id])}</p>` : ''}
       <div class="tabs" role="tablist">${[['phrases', '1 · ביטויים', st.learned >= st.total], ['dialog', '2 · דיאלוג', st.dlg], ['ai', '3 · שיחה עם הדמות', false]].map(([k, l, ok]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-t="${k}">${l}${ok ? ' ✓' : ''}</button>`).join('')}</div>
@@ -1315,6 +1357,61 @@ function tripCard() {
   const pct = i.total ? Math.round(i.learned / i.total * 100) : 0;
   return `<a class="dest" href="#trip" style="margin-top:16px;border-color:var(--tag)"><span class="ico" style="background:var(--tag)">${ic('plane')}</span><span style="flex:1"><b>${i.onTrip ? 'נסיעה טובה! אתם ב' + esc(i.t.dest) : 'עוד ' + (i.daysLeft === 1 ? 'יום אחד' : i.daysLeft + ' ימים') + ' ל' + esc(i.t.dest)}</b><span class="muted small">${i.onTrip ? 'שלף חירום ותרגול מהיר זמינים גם בלי אינטרנט' : 'מוכנות לטיסה: ' + pct + '% · ' + i.perDay + ' ביטויים חדשים ביום'}</span><div class="bar"><i style="width:${pct}%"></i></div></span></a>`;
 }
+/* ---------- מסע מותאם ליעד ---------- */
+// חבילת יעד: לכל תחנה דיאלוג עם מקומות אמיתיים מהיעד, מקום מרכזי וטיפ מקומי. נבנית ב-AI פרק אחרי פרק.
+const tripPack = () => (S.trip && S.trip.pack && S.trip.pack.stations) ? S.trip.pack : null;
+const packFor = sc => { const p = tripPack(); const x = p && p.stations[sc.id]; return x && Array.isArray(x.lines) && x.lines.length >= 4 ? x : null; };
+const sceneOpts = () => { const p = tripPack(); return p && p.dest_en ? { dest: p.dest_en } : {}; };
+function cleanStation(x) {
+  if (!x || typeof x !== 'object') return null;
+  const lines = (Array.isArray(x.lines) ? x.lines : []).filter(l => Array.isArray(l) && (l[0] === 'you' || l[0] === 'them') && typeof l[1] === 'string' && typeof l[2] === 'string')
+    .slice(0, 10).map(l => [l[0], l[1].slice(0, 160), l[2].slice(0, 160)]);
+  if (lines.length < 4 || !lines.some(l => l[0] === 'you')) return null;
+  return { title_he: String(x.title_he || '').slice(0, 60), place: String(x.place || '').slice(0, 60), tip_he: String(x.tip_he || '').slice(0, 160), lines };
+}
+function buildPack() {
+  const t = S.trip, L = JN();
+  const types = (t.types || []).map(k => TRIP_TYPES[k] && TRIP_TYPES[k][0]).join(', ');
+  document.body.classList.add('in-flow');
+  view.innerHTML = `<div class="solo"><span class="stampc">${ic('plane')}</span><span class="solo-kicker">מסע מותאם ליעד</span><h1>בונים לך מסע ל${esc(t.dest)}</h1><p>מקומות, אוכל ומצבים אמיתיים מהיעד.</p>
+    <div class="bar" style="width:100%;max-width:360px;height:10px"><i id="pb" style="width:0%;transition:width .6s"></i></div><p class="muted small" id="pt"></p></div>`;
+  const pack = { dest: t.dest, dest_en: '', level: L, stations: {} };
+  let k = 0, fails = 0;
+  const step = async () => {
+    if (k >= JR.length) {
+      t.pack = pack; save(); confetti(80);
+      view.innerHTML = `<div class="solo"><span class="stampc">${ic('check')}</span><h1>המסע ל${esc(t.dest)} מוכן!</h1><p>בכל תחנה מחכה שיחה מ${esc(t.dest)}, עם טיפ מקומי.</p><div class="solo-actions"><a class="btn pri big" href="#home">יוצאים לדרך</a></div></div>`;
+      return;
+    }
+    const ch = JR[k], scs = ch.ids.map(id => SC.find(x => x.id === id)).filter(Boolean);
+    const pt = $('#pt'), pb = $('#pb'); if (!pt) return;
+    pt.textContent = `${ch.ch} (${k + 1}/${JR.length})`;
+    const list = scs.map(sc => `- "${sc.id}": ${sc.en}. The local character is ${sc.role}.`).join('\n');
+    try {
+      const raw = await askAI(`Create a short travel-English practice pack for an Israeli traveler (Hebrew speaker) going to ${t.dest}${types ? ' (' + types + ')' : ''}. English level: ${CEFR[L]}.
+For EACH situation below, write a realistic short dialogue that happens in ${t.dest}, using real local places, transport, food, money or customs where natural (for "packing", the call happens from home before the trip, about a hotel or flight in ${t.dest}).
+${list}
+
+Return ONLY JSON: {"dest_en":"destination name in English","stations":{"<id>":{"title_he":"short Hebrew title","place":"one real place name in English, or empty","tip_he":"one practical local tip in Hebrew, max 18 words","lines":[["them" or "you","English line, max 14 words","Hebrew translation"], ...]}}}
+Rules: 6 to 8 lines per dialogue, alternating speakers, the learner ("you") has at least 3 lines, natural spoken English at the learner's level.`, { max: 3000 });
+      const j = parseJSON(raw);
+      if (!j || !j.stations) throw new Error('bad json');
+      if (j.dest_en && !pack.dest_en) pack.dest_en = String(j.dest_en).slice(0, 30);
+      scs.forEach(sc => { const x = cleanStation(j.stations[sc.id]); if (x) pack.stations[sc.id] = x; });
+      k++; fails = 0;
+      if (pb) pb.style.width = Math.round(k / JR.length * 100) + '%';
+      t.pack = pack; save();
+      step();
+    } catch (e) {
+      if (!$('#pt')) return;
+      if (e && e.code === 'rate_limited') { $('#pt').textContent = 'הגעת למכסה היומית. נמשיך מחר.'; return; }
+      if (++fails <= 1) return setTimeout(step, 1500);
+      k++; fails = 0; step();
+    }
+  };
+  step();
+}
+
 function renderTrip() {
   const i = tripInfo();
   if (!i || cur.editTrip) return tripForm();
@@ -1324,9 +1421,13 @@ function renderTrip() {
       <div class="route"><span><b>TLV</b><small>תל אביב</small></span><span class="line">${ic('plane')}</span><span><b style="font-size:clamp(26px,6vw,40px)">${esc(i.t.dest)}</b><small>${esc(i.t.date.split('-').reverse().join('.'))}</small></span></div>
       <div class="fields"><div><span>${i.onTrip ? 'סטטוס' : 'ימים לטיסה'}</span><b>${i.onTrip ? 'בטיול' : i.daysLeft}</b></div><div><span>מוכנות</span><b>${pct}%</b></div><div><span>נשארו ללמוד</span><b>${i.left}</b></div><div><span>ביום</span><b>${i.perDay}</b></div></div></div>
       <div class="stub"><div><span class="small">${i.onTrip ? 'במצב חירום' : 'השיעור של היום'}</span></div><a class="btn" style="background:#fff;color:#121a2b;border-color:#fff" href="${i.onTrip ? '#sos' : '#lesson'}">${i.onTrip ? 'שלף חירום' : 'להתחיל'}</a></div></section>
-    <section class="sec"><h2>התוכנית שלכם</h2><p class="muted" style="margin-top:0">${i.onTrip ? 'הנה מה שתרגלתם. ממשיכים לחזור כל יום כדי לשמור על זה טרי.' : `השיעור היומי מתמקד עכשיו בתרחישים האלה לפי הסדר: ${i.perDay} ביטויים חדשים ביום יספיקו כדי לסיים עד הטיסה.`}</p>
+    ${aiAvailable() ? `<section class="sec next" style="margin-top:18px"><div class="next-ill"><span class="stampc">${ic(tripPack() ? 'check' : 'map')}</span></div><div class="next-body">
+      <span class="small">מסע מותאם ליעד</span><h2>${tripPack() ? 'המסע ל' + esc(i.t.dest) + ' מוכן' : 'שיחות מ' + esc(i.t.dest)}</h2>
+      <p>${tripPack() ? 'בכל תחנה מחכה שיחה מהיעד, עם טיפ מקומי.' : 'ה-AI יבנה לכל תחנה שיחה עם מקומות ומצבים אמיתיים מהיעד.'}</p>
+      <button class="btn go" id="pack">${tripPack() ? 'לבנות מחדש' : 'לבנות את המסע'}</button></div></section>` : ''}
+    <details class="sec plan"><summary>התחנות בתוכנית שלכם</summary><p class="muted" style="margin-top:0">${i.onTrip ? 'הנה מה שתרגלתם. ממשיכים לחזור כל יום כדי לשמור על זה טרי.' : `השיעור היומי מתמקד עכשיו בתרחישים האלה לפי הסדר: ${i.perDay} ביטויים חדשים ביום יספיקו כדי לסיים עד הטיסה.`}</p>
       <div class="grid">${i.focus.map(sc => { const lvl = Math.max(1, S.level || 1), all = sc.phrases.filter(p => p[0] <= lvl).length, n = sc.phrases.filter((p, k) => p[0] <= lvl && S.cards[sc.id + '.' + k]).length;
-        return `<a class="dest" href="#s-${sc.id}"><span class="ico">${n >= all ? ic('check') : ic(sc.icon)}</span><span style="flex:1"><b>${sc.he}</b><span class="muted small">${n}/${all} ביטויים</span><div class="bar"><i style="width:${all ? n / all * 100 : 0}%"></i></div></span></a>`; }).join('')}</div></section>
+        return `<a class="dest" href="#s-${sc.id}"><span class="ico">${n >= all ? ic('check') : ic(sc.icon)}</span><span style="flex:1"><b>${sc.he}</b><span class="muted small">${n}/${all} ביטויים</span><div class="bar"><i style="width:${all ? n / all * 100 : 0}%"></i></div></span></a>`; }).join('')}</div></details>
     <section class="sec qcard"><h2 style="margin:0 0 6px">טיפים ל${esc(i.t.dest)}</h2><div id="tips">${i.t.tips ? '' : `<p class="muted" style="margin-top:0">טיפים קצרים על שפה, נימוס, טיפים ומשפטים שימושיים ליעד שלכם.</p>`}</div>
       ${i.t.tips ? '' : `<button class="btn acc" id="getTips">${ic('chat')} קבלו טיפים מה-AI</button>`}</section>
     <section class="sec row"><a class="btn" href="#sos">שלף חירום</a><button class="btn" id="edit">עריכת הטיסה</button><button class="btn" id="end">${i.onTrip ? 'חזרתי מהטיול' : 'ביטול הטיסה'}</button></section>`;
@@ -1340,6 +1441,7 @@ function renderTrip() {
     } catch (e) { gt.disabled = false; gt.textContent = 'לא הצלחנו, נסו שוב'; }
   }; }
   $('#edit').onclick = () => { cur.editTrip = true; renderTrip(); };
+  const pk = $('#pack'); if (pk) pk.onclick = buildPack;
   $('#end').onclick = () => { S.trip = null; save(); location.hash = '#home'; };
 }
 function tripForm() {
@@ -1363,7 +1465,7 @@ function tripForm() {
     const d = Object.fromEntries(new FormData(e.target)), dest = (d.dest || '').trim();
     if (!dest || !parseDay(d.date)) { view.querySelector('.amsg').textContent = 'צריך למלא יעד ותאריך.'; return; }
     const same = S.trip && S.trip.dest === dest;
-    S.trip = { dest, date: d.date, types: [...sel], tips: same ? S.trip.tips : '' };
+    S.trip = { dest, date: d.date, types: [...sel], tips: same ? S.trip.tips : '', pack: same ? S.trip.pack : null };
     save(); cur.editTrip = false; renderTrip(); scrollTo(0, 0);
   };
 }
